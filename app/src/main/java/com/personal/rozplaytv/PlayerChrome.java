@@ -14,27 +14,27 @@ import org.json.JSONObject;
 /** TV-sized native controls. Geometry scales by physical screen width, not system font density. */
 final class PlayerChrome extends LinearLayout {
     interface Actions {void command(String action);void seek(double seconds);void touched();}
-    static final int LIME=0xffd6f68a,INK=0xffeff2ea,DARK=0xff10141c;
+    private final RoozPalette palette;
     private final float scale;private final Typeface font;private final Actions actions;
     private final SeekBar timeline;private final TextView elapsed,remaining,state;private final PlayerButton play;
     private double duration;private boolean dragging;private long lastSeek;
     private final HashMap<String,PlayerButton> buttons=new HashMap<>();
-    PlayerChrome(Context context,String title,String label,Actions listener){
-        super(context);actions=listener;scale=context.getResources().getDisplayMetrics().widthPixels/1280f;
+    PlayerChrome(Context context,String title,String label,RoozPalette colors,Actions listener){
+        super(context);actions=listener;palette=colors;scale=context.getResources().getDisplayMetrics().widthPixels/1280f;
         font=Typeface.createFromAsset(context.getAssets(),"vazirmatn-medium.ttf");setOrientation(VERTICAL);setPadding(u(30),u(38),u(30),u(14));
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);setClipChildren(false);setClipToPadding(false);
-        setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x0010141c,0xa6080c12,0xf5080c12}));
-        LinearLayout header=row();state=text("در حال اتصال…",12,LIME);state.setMaxLines(2);header.addView(state,new LinearLayout.LayoutParams(u(270),-2));
+        setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(palette.surface&0xffffff)|0xc0000000,palette.surface}));
+        LinearLayout header=row();state=text("در حال اتصال…",12,palette.accent);state.setMaxLines(2);header.addView(state,new LinearLayout.LayoutParams(u(270),-2));
         LinearLayout titles=new LinearLayout(context);titles.setOrientation(VERTICAL);titles.setGravity(Gravity.RIGHT);
-        TextView name=text(title==null?"":title,30,INK);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);titles.addView(name,new LinearLayout.LayoutParams(-1,u(41)));
-        if(label!=null&&!label.isEmpty()){TextView sub=text(label,16,0xffe0e2dc);sub.setGravity(Gravity.RIGHT);sub.setIncludeFontPadding(false);sub.setPadding(0,u(7),0,0);sub.setSingleLine(true);sub.setEllipsize(TextUtils.TruncateAt.END);titles.addView(sub,new LinearLayout.LayoutParams(-1,u(29)));}
+        TextView name=text(title==null?"":title,30,palette.ink);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);titles.addView(name,new LinearLayout.LayoutParams(-1,u(41)));
+        if(label!=null&&!label.isEmpty()){TextView sub=text(label,16,palette.muted);sub.setGravity(Gravity.RIGHT);sub.setIncludeFontPadding(false);sub.setPadding(0,u(7),0,0);sub.setSingleLine(true);sub.setEllipsize(TextUtils.TruncateAt.END);titles.addView(sub,new LinearLayout.LayoutParams(-1,u(29)));}
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));addView(header);
         LinearLayout timeRow=row();timeRow.setPadding(0,u(18),0,u(3));
-        elapsed=text("--:--",14,INK);elapsed.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));elapsed.setTextDirection(View.TEXT_DIRECTION_LTR);elapsed.setGravity(Gravity.CENTER);timeRow.addView(elapsed,new LinearLayout.LayoutParams(u(76),u(44)));
-        timeline=new SeekBar(context);timeline.setId(View.generateViewId());timeline.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);timeline.setMax(10000);timeline.setProgressTintList(android.content.res.ColorStateList.valueOf(LIME));timeline.setThumbTintList(android.content.res.ColorStateList.valueOf(LIME));timeline.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff46505e));
+        elapsed=text("--:--",14,palette.ink);elapsed.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));elapsed.setTextDirection(View.TEXT_DIRECTION_LTR);elapsed.setGravity(Gravity.CENTER);timeRow.addView(elapsed,new LinearLayout.LayoutParams(u(76),u(44)));
+        timeline=new SeekBar(context);timeline.setId(View.generateViewId());timeline.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);timeline.setMax(10000);timeline.setProgressTintList(android.content.res.ColorStateList.valueOf(palette.accent));timeline.setThumbTintList(android.content.res.ColorStateList.valueOf(palette.accent));timeline.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(palette.edge));
         timeline.setPadding(u(10),0,u(10),0);timeline.setSplitTrack(false);timeline.setThumbOffset(u(9));
-        GradientDrawable track=new GradientDrawable();track.setColor(0xff626562);track.setCornerRadius(u(2));
-        GradientDrawable progress=new GradientDrawable();progress.setColor(LIME);progress.setCornerRadius(u(2));
+        GradientDrawable track=new GradientDrawable();track.setColor(palette.edge);track.setCornerRadius(u(2));
+        GradientDrawable progress=new GradientDrawable();progress.setColor(palette.accent);progress.setCornerRadius(u(2));
         ClipDrawable fill=new ClipDrawable(progress,Gravity.LEFT,ClipDrawable.HORIZONTAL);
         LayerDrawable rail=new LayerDrawable(new Drawable[]{track,fill});rail.setId(0,android.R.id.background);rail.setId(1,android.R.id.progress);
         // Keep the visible rail at 4px while retaining the full 44px hit target.
@@ -42,11 +42,11 @@ final class PlayerChrome extends LinearLayout {
         rail.setLayerHeight(0,u(4));rail.setLayerHeight(1,u(4));
         rail.setLayerGravity(0,Gravity.FILL_HORIZONTAL|Gravity.CENTER_VERTICAL);rail.setLayerGravity(1,Gravity.FILL_HORIZONTAL|Gravity.CENTER_VERTICAL);
         timeline.setProgressDrawable(rail);
-        GradientDrawable thumb=new GradientDrawable();thumb.setShape(GradientDrawable.OVAL);thumb.setColor(LIME);thumb.setSize(u(19),u(19));timeline.setThumb(thumb);
-        timeline.setOnFocusChangeListener((v,focused)->{thumb.setStroke(focused?u(3):0,INK);timeline.invalidate();if(focused)actions.touched();});
+        GradientDrawable thumb=new GradientDrawable();thumb.setShape(GradientDrawable.OVAL);thumb.setColor(palette.accent);thumb.setSize(u(19),u(19));timeline.setThumb(thumb);
+        timeline.setOnFocusChangeListener((v,focused)->{thumb.setStroke(focused?u(3):0,palette.ink);timeline.invalidate();if(focused)actions.touched();});
         timeline.setOnHoverListener((v,event)->{if(event.getActionMasked()!=MotionEvent.ACTION_HOVER_EXIT)actions.touched();return false;});
         timeline.setContentDescription("موقعیت پخش؛ چپ و راست یا کشیدن نشانگر برای جابه‌جایی");timeRow.addView(timeline,new LinearLayout.LayoutParams(0,u(44),1));
-        remaining=text("--:--",14,INK);remaining.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));remaining.setTextDirection(View.TEXT_DIRECTION_LTR);remaining.setGravity(Gravity.CENTER);timeRow.addView(remaining,new LinearLayout.LayoutParams(u(76),u(44)));addView(timeRow);
+        remaining=text("--:--",14,palette.ink);remaining.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));remaining.setTextDirection(View.TEXT_DIRECTION_LTR);remaining.setGravity(Gravity.CENTER);timeRow.addView(remaining,new LinearLayout.LayoutParams(u(76),u(44)));addView(timeRow);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){dragging=true;actions.touched();}
             public void onStopTrackingTouch(SeekBar s){dragging=false;performSeek(s.getProgress());}
@@ -67,6 +67,11 @@ final class PlayerChrome extends LinearLayout {
         state.setText(label);state.setVisibility("playing".equals(actualState)||"paused".equals(actualState)||"complete".equals(actualState)?View.INVISIBLE:View.VISIBLE);Icon art=play.art;art.pause="playing".equals(actualState)||"buffering".equals(actualState);play.setContentDescription(art.pause?"مکث":"پخش");art.invalidateSelf();
     }
     void message(String value){state.setText(value);state.setVisibility(View.VISIBLE);}
+    void showRetryPlayback(){
+        play.art.pause=false;
+        play.art.invalidateSelf();
+        play.setContentDescription("تلاش دوباره برای پخش");
+    }
     void capabilities(boolean ready,JSONObject caps){
         View previousFocus=findFocus();
         for(String action:buttons.keySet()){
@@ -114,8 +119,8 @@ final class PlayerChrome extends LinearLayout {
             TextView caption=(TextView)findViewById(context.getResources().getIdentifier("player_button_label","id",context.getPackageName()));
             int size=u(primary?44:transport?39:29);
             image.setLayoutParams(new LinearLayout.LayoutParams(size,size));
-            art=new Icon(context,action,primary?DARK:INK);image.setImageDrawable(art);
-            caption.setTypeface(font);caption.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(16));caption.setTextColor(INK);caption.setText(label);
+            art=new Icon(context,action,primary?palette.onAccent:palette.ink);image.setImageDrawable(art);
+            caption.setTypeface(font);caption.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(16));caption.setTextColor(palette.ink);caption.setText(label);
             LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)caption.getLayoutParams();params.leftMargin=u(9);caption.setLayoutParams(params);
             caption.setVisibility(transport?View.GONE:View.VISIBLE);
         }
@@ -128,12 +133,12 @@ final class PlayerChrome extends LinearLayout {
         @Override protected boolean onStateChange(int[] states){boolean f=false,h=false,p=false;for(int value:states){f|=value==android.R.attr.state_focused;h|=value==android.R.attr.state_hovered;p|=value==android.R.attr.state_pressed;}focused=f;hovered=h;pressed=p;invalidateSelf();return true;}
         @Override public void draw(Canvas canvas){
             RectF bounds=new RectF(getBounds());float inset=primary?u(10):circle?0:scale*.5f;bounds.inset(inset,inset);float radius=circle?bounds.height()/2:u(27);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(primary?(pressed?0xffb8d96e:LIME):pressed?0xff485432:hovered||focused?0xe64b5d30:circle?0xc524292f:0x8c171d23);canvas.drawRoundRect(bounds,radius,radius,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(scale);paint.setColor(hovered?0xffa9c678:0xff858b8c);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(primary?(pressed?palette.accentPressed:palette.accent):pressed||hovered||focused?palette.hover:palette.raised);canvas.drawRoundRect(bounds,radius,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(scale);paint.setColor(hovered||focused?palette.accent:palette.edge);
             if(!circle)canvas.drawRoundRect(bounds,radius,radius,paint);
-            // The lime ring is part of the approved primary shape, not just a focus indicator.
-            if(primary){RectF ring=new RectF(getBounds());ring.inset(scale*1.5f,scale*1.5f);paint.setColor(LIME);paint.setStrokeWidth(u(3));canvas.drawRoundRect(ring,ring.height()/2,ring.height()/2,paint);}
-            if(focused){RectF ring=new RectF(getBounds());ring.inset(u(primary?5:2),u(primary?5:2));paint.setColor(primary?INK:LIME);paint.setStrokeWidth(u(2));canvas.drawRoundRect(ring,circle?ring.height()/2:u(28),circle?ring.height()/2:u(28),paint);}
+            // Draw the primary ring separately from the focus indicator.
+            if(primary){RectF ring=new RectF(getBounds());ring.inset(scale*1.5f,scale*1.5f);paint.setColor(palette.accent);paint.setStrokeWidth(u(3));canvas.drawRoundRect(ring,ring.height()/2,ring.height()/2,paint);}
+            if(focused){RectF ring=new RectF(getBounds());ring.inset(u(primary?5:2),u(primary?5:2));paint.setColor(primary?palette.ink:palette.accent);paint.setStrokeWidth(u(2));canvas.drawRoundRect(ring,circle?ring.height()/2:u(28),circle?ring.height()/2:u(28),paint);}
             paint.setStyle(Paint.Style.FILL);
         }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);}@Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);}@Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}

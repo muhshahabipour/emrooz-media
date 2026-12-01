@@ -58,10 +58,32 @@ test('play remains available before the timeline works and the site controls sta
  assert.equal(engine.execute(f.win,{action:'play'}).ok,true);
 });
 
-test('site controls remain usable during idle and hand off once playback starts',()=>{
+test('site controls remain available during startup and are only changed on handoff',()=>{
  const f=fixture();f.p.state='idle';
+ assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,false);
+ f.p.state='buffering';
  assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,false);
  engine.execute(f.win,{action:'play'});
  assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,true);
- assert.deepEqual(f.calls.filter(c=>c[0]==='controls'),[['controls',true],['controls',false]]);
+ assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,true);
+ f.p.state='buffering';
+ assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,false);
+ assert.deepEqual(f.calls.filter(c=>c[0]==='controls'),[['controls',false],['controls',true]]);
+});
+
+test('a stalled playing status gives the site its controls back',()=>{
+ const f=fixture();
+ f.p.state='playing';
+ assert.equal(engine.execute(f.win,{action:'status'}).nativeControls,true);
+ assert.equal(engine.execute(f.win,{action:'status',keepSiteControls:true}).nativeControls,false);
+ assert.deepEqual(f.calls.filter(c=>c[0]==='controls'),[['controls',false],['controls',true]]);
+});
+
+test('media errors report network and format separately without leaking URLs',()=>{
+ const f=fixture();
+ const video={error:{code:2,message:'https://private.invalid/video'}};
+ f.win.document.querySelector=()=>({id:'player',querySelector:()=>video});
+ assert.deepEqual(engine.execute(f.win,{action:'status'}),{ok:false,ready:false,code:'media-network'});
+ video.error.code=4;
+ assert.deepEqual(engine.execute(f.win,{action:'status'}),{ok:false,ready:false,code:'media-format'});
 });

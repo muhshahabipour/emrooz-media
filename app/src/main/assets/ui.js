@@ -123,11 +123,11 @@
     const block=type=>'<span class="skeleton-block sk-'+type+'"></span>';
     const lines=()=>'<div class="sk-copy">'+block('title')+block('line')+block('line short')+block('line')+'</div>';
     const heading=()=>'<div class="sk-heading">'+block('heading')+'</div>';
-    const posters=()=>'<div class="sk-poster-grid">'+Array.from({length:6},()=>'<div>'+block('poster')+block('caption')+'</div>').join('')+'</div>';
-    const rows=()=>'<div class="sk-latest-list'+(search?'':' main-catalog')+'">'+Array.from({length:4},()=>'<div class="sk-latest-row">'+block('latest-poster')+lines()+'</div>').join('')+'</div>';
+    const posters=(count=6,wide=false)=>'<div class="sk-poster-grid'+(wide?' sk-recent-grid':'')+'">'+Array.from({length:count},()=>'<div>'+block('poster')+block('caption')+'</div>').join('')+'</div>';
+    const rows=()=>'<div class="sk-latest-list'+(kind==='home'?' home-latest':search?'':' main-catalog')+'">'+Array.from({length:4},()=>'<div class="sk-latest-row">'+block('latest-poster')+lines()+'</div>').join('')+'</div>';
     const sources=()=>heading()+'<div class="sk-filters">'+block('field')+block('field')+'</div>'+Array.from({length:2},()=>'<div class="sk-source">'+block('title')+block('line')+block('line')+block('line short')+'</div>').join('');
     let body='';
-    if(kind==='home')body=block('hero')+heading()+posters()+heading()+posters()+heading()+'<div class="sk-series-grid">'+Array.from({length:6},()=>block('banner')).join('')+'</div>'+heading()+rows();
+    if(kind==='home')body=block('hero')+heading()+posters(5)+heading()+posters(3,true)+heading()+'<div class="sk-series-grid">'+Array.from({length:6},()=>block('banner')).join('')+'</div>'+heading()+rows();
     else if(kind==='film'||kind==='series')body='<div class="sk-detail">'+block('detail-poster')+lines()+'</div>'+(kind==='series'?'<div class="sk-filters">'+block('field')+block('field')+block('field')+'</div>':'')+sources();
     else if(kind==='watchlist')body=heading()+'<div class="sk-filters">'+block('field')+block('field')+'</div>'+posters();
     else if(kind==='form')body=heading()+'<div class="sk-form">'+Array.from({length:4},()=>block('caption')+block('field')).join('')+block('submit')+'</div>';
@@ -308,10 +308,10 @@
       const glyph=text.includes('دقیقه')?'hourglass':text.includes('منتقد')?'flag':text.includes('از ۱۰')||text.includes('از 10')?'star':text.includes('ژانر')?'drama':text.includes('کشور')?'globe':text.includes('کارگردان')?'user-round':text.includes('ستارگان')||text.includes('بازیگر')?'users-round':'info';
       return '<span class="metadata-row">'+icon(glyph)+'<span>'+e(text)+'</span></span>';
     }
-    function renderLatest(cards,title,mainCatalog=false){
+    function renderLatest(cards,title,sizeClass=''){
       const items=list(cards).slice().sort((a,b)=>(a.catalogOrder==null?Infinity:a.catalogOrder)-(b.catalogOrder==null?Infinity:b.catalogOrder));
       if(!items.length)return '';
-      return '<section class="catalog latest-catalog'+(mainCatalog?' main-catalog':'')+'"><div class="section-heading"><h2>'+e(title)+'</h2><span class="muted">'+e(items.length.toLocaleString('fa'))+' عنوان</span></div><div class="latest-list">'+items.map((card,index)=>{
+      return '<section class="catalog latest-catalog'+(sizeClass?' '+sizeClass:'')+'"><div class="section-heading"><h2>'+e(title)+'</h2><span class="muted">'+e(items.length.toLocaleString('fa'))+' عنوان</span></div><div class="latest-list">'+items.map((card,index)=>{
         const url=safePageUrl(card.url);if(!url)return '';
         const key='latest-'+card.kind+'-'+(card.id||index);
         const open=button('','page',' data-url="'+e(url)+'" data-focus="'+e(key)+'" aria-label="'+e('نمایش '+card.title)+'"','latest-open');
@@ -442,7 +442,7 @@
         else if(displayCards.length)results=renderCards(displayCards,{title:'نتایج جستجو'});
         else results='<p class="empty">نتیجه‌ای پیدا نشد.</p>';
       }else if(hasHome||!hasDetail&&!isWatchlist&&latest.length){
-        results=renderLatest(latest,'آخرین عنوان‌ها',true);
+        results=renderLatest(latest,'آخرین عنوان‌ها',hasHome?'home-latest':'main-catalog');
       }else{
         results=renderCards(displayCards);
       }

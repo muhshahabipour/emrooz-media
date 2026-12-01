@@ -5,7 +5,19 @@
         <item name="android:colorAccent">#F2BE76</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#10151E</item>
+        <item name="android:windowBackground">#111316</item>
         <item name="android:windowFullscreen">true</item>
+    </style>
+    <style name="RoozDarkDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#F2BE76</item>
+        <item name="android:colorBackgroundFloating">#1E2023</item>
+        <item name="android:textColorPrimary">#F6F1E7</item>
+        <item name="android:textColorSecondary">#C6C1B6</item>
+    </style>
+    <style name="RoozLightDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#7D4524</item>
+        <item name="android:colorBackgroundFloating">#FFF9F0</item>
+        <item name="android:textColorPrimary">#24201D</item>
+        <item name="android:textColorSecondary">#53463C</item>
     </style>
 </resources>

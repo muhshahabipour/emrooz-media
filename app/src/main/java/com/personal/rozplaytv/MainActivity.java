@@ -48,9 +48,9 @@ public final class MainActivity extends Activity {
     boolean isAccessForeground(){return foreground;}
     private void openWorkspace(){
         workspaceOpen=true;
-        boolean lightTheme=getSharedPreferences(APPEARANCE_PREFERENCES,MODE_PRIVATE).getBoolean(LIGHT_THEME,false);
+        RoozPalette palette=RoozPalette.current(this);
         try{
-            ui=new WebView(this);ui.setBackgroundColor(lightTheme?0xfff6f1e7:0xff111316);
+            ui=new WebView(this);ui.setBackgroundColor(palette.background);
             WebSettings s=ui.getSettings();
             userAgent=s.getUserAgentString();
             CookieManager cookies=CookieManager.getInstance();cookies.setAcceptCookie(true);
@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
                 public void interacted(){}
             });
             String shell=asset("index.html");
-            if(lightTheme)shell=shell.replace("data-theme=\"dark\"","data-theme=\"light\"");
+            if(palette.light)shell=shell.replace("data-theme=\"dark\"","data-theme=\"light\"");
             ui.loadDataWithBaseURL(LOCAL,shell,"text/html","UTF-8",null);
             ui.requestFocus();
         }catch(RuntimeException|IOException e){
@@ -97,13 +97,17 @@ public final class MainActivity extends Activity {
     }
     private void showWebViewError(){
         releaseWebView();
+        RoozPalette palette=RoozPalette.current(this);
         LinearLayout panel=new LinearLayout(this);
+        panel.setBackgroundColor(palette.background);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(40,40,40,40);
         TextView error=new TextView(this);
+        error.setTextColor(palette.ink);
         error.setText("رابط برنامه بارگذاری نشد. اگر مشکل تکرار شد، Android System WebView را به‌روز کن.");
         panel.addView(error);
         Button retry=new Button(this);
+        palette.apply(retry);
         retry.setText("تلاش دوباره");
         retry.setOnClickListener(v->recreate());
         panel.addView(retry);
@@ -133,7 +137,8 @@ public final class MainActivity extends Activity {
                     runOnUiThread(()->{
                         boolean light=!getSharedPreferences(APPEARANCE_PREFERENCES,MODE_PRIVATE).getBoolean(LIGHT_THEME,false);
                         getSharedPreferences(APPEARANCE_PREFERENCES,MODE_PRIVATE).edit().putBoolean(LIGHT_THEME,light).apply();
-                        if(ui!=null)ui.setBackgroundColor(light?0xfff6f1e7:0xff111316);
+                        if(ui!=null)ui.setBackgroundColor(RoozPalette.current(MainActivity.this).background);
+                        if(cursor!=null)cursor.refreshAppearance();
                         try{success(id,new JSONObject().put("light",light));}catch(JSONException ignored){}
                     });return;
                 }
@@ -234,9 +239,7 @@ public final class MainActivity extends Activity {
             })));
     }
     private AlertDialog.Builder dialogBuilder(){
-        boolean light=getSharedPreferences(APPEARANCE_PREFERENCES,MODE_PRIVATE).getBoolean(LIGHT_THEME,false);
-        return light?new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
-            :new AlertDialog.Builder(this);
+        return RoozPalette.current(this).dialog(this);
     }
 
     private void showCursorDialog(AlertDialog.Builder builder){

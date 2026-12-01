@@ -13,6 +13,9 @@ public final class PlayerActivity extends Activity {
     private WebView web;private FrameLayout root;private PlayerChrome controls;private Dialog menuDialog;private RemoteCursorController remoteCursor;
     private final Handler handler=new Handler(Looper.getMainLooper());private boolean dead,paused,statusPending,nativeControls;private int generation,statusRequest;
     private String pageError;
+    private RoozPalette palette;
+    private final PlayerBufferState buffer=new PlayerBufferState();
+    private boolean bufferStalled;
     private final PlayerStartupState startup=new PlayerStartupState();
     private final PlayerPointerState pointer=new PlayerPointerState();private JSONObject available=new JSONObject();
     private String controlScript;private View custom,confirmTarget;private int confirmKey=-1;private WebChromeClient.CustomViewCallback customCallback;
@@ -23,19 +26,37 @@ public final class PlayerActivity extends Activity {
         statusPending=true;final int request=++statusRequest,epoch=generation;
         Runnable timeout=()->{if(!dead&&epoch==generation&&request==statusRequest&&statusPending){statusPending=false;statusRequest++;controls.capabilities(false,null);controls.message("پلیر پاسخ نداد؛ تازه‌سازی را امتحان کن.");scheduleStatus(1500);}};
         handler.postDelayed(timeout,6000);
-        execute(request("status"),result->{
+        execute(with(request("status"),"keepSiteControls",bufferStalled),result->{
             if(request!=statusRequest)return;handler.removeCallbacks(timeout);statusPending=false;if(paused)return;
             boolean ready=result.optBoolean("ok")&&result.optBoolean("ready");
             nativeControls=ready&&result.optBoolean("nativeControls");
             web.setFocusable(!nativeControls);
             available=ready&&result.optJSONObject("capabilities")!=null?result.optJSONObject("capabilities"):new JSONObject();
             controls.capabilities(ready,available);
-            if(ready){controls.update(result.optDouble("position",0),result.optDouble("duration",0),result.optString("state"));
+            if(ready){
+                String state=result.optString("state");
+                double position=result.optDouble("position",Double.NaN);
+                bufferStalled=buffer.stalled(state,position,SystemClock.elapsedRealtime());
+                if(bufferStalled&&buffer.takeStartupRetry()){
+                    refreshPlayer();
+                    controls.message("پخش شروع نشد؛ در حال تلاش دوباره…");
+                    return;
+                }
+                controls.update(position,result.optDouble("duration",0),state);
+                if(bufferStalled){
+                    controls.showRetryPlayback();
+                    showControls();
+                    controls.message("پخش متوقف مانده. اتصال را بررسی کن یا پخش را برای تلاش دوباره بزن.");
+                }
                 boolean canPlay=result.optJSONObject("capabilities")!=null&&result.optJSONObject("capabilities").optBoolean("play");
                 if(startup.takePlayFocus(canPlay,controls.isBackFocused(),controls.getVisibility()==View.VISIBLE,menuDialog!=null))controls.focusPlay();
-                String state=result.optString("state");
                 if(startup.shouldAutoStart(canPlay)&&("idle".equals(state)||"paused".equals(state)))command(request("play"));
-            }else controls.message(errorMessage(result.optString("code")));
+            }else{
+                buffer.suspend();bufferStalled=false;
+                String code=result.optString("code");
+                if(code.startsWith("media-")||"player-error".equals(code))showControls();
+                controls.message(errorMessage(code));
+            }
             scheduleStatus(1500);
         });
     }
@@ -43,6 +64,7 @@ public final class PlayerActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         RoozApplication.secure(getWindow());
+        palette=RoozPalette.current(this);
         if(!RoozApplication.session(this).isUnlocked()){finish();return;}
         // Both window input and the virtual remote pointer dispatch through this view.
         root=new FrameLayout(this){
@@ -86,7 +108,7 @@ public final class PlayerActivity extends Activity {
             @Override public void onShowCustomView(View view,CustomViewCallback callback){if(custom!=null){callback.onCustomViewHidden();return;}custom=view;view.setFocusable(false);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);customCallback=callback;root.addView(view,new FrameLayout.LayoutParams(-1,-1));controls.bringToFront();controls.focusPlay();}
             @Override public void onHideCustomView(){if(custom!=null){root.removeView(custom);custom=null;customCallback.onCustomViewHidden();customCallback=null;}}
         });
-        controls=new PlayerChrome(this,getIntent().getStringExtra("title"),getIntent().getStringExtra("subtitle"),new PlayerChrome.Actions(){
+        controls=new PlayerChrome(this,getIntent().getStringExtra("title"),getIntent().getStringExtra("subtitle"),palette,new PlayerChrome.Actions(){
             public void command(String action){startup.navigated();switch(action){
                 case "cursor":if(remoteCursor!=null)remoteCursor.toggle();break;
                 case "settings":settingsMenu();break;
@@ -122,6 +144,7 @@ public final class PlayerActivity extends Activity {
     }
     private void resetPlayer(){
         pageError=null;nativeControls=false;generation++;statusRequest++;statusPending=false;
+        buffer.pageLoaded();bufferStalled=false;
         available=new JSONObject();pointer.cancel();startup.loading();confirmTarget=null;confirmKey=-1;
         controls.capabilities(false,null);controls.message("در حال اتصال…");
     }
@@ -133,7 +156,7 @@ public final class PlayerActivity extends Activity {
     }
     private void hideControls(){
         handler.removeCallbacks(hide);
-        if(menuDialog!=null||pageError!=null)return;
+        if(menuDialog!=null||pageError!=null||bufferStalled)return;
         if(controls!=null)controls.setVisibility(View.GONE);
         if(remoteCursor!=null)remoteCursor.setOverlayVisible(false);
     }
@@ -153,10 +176,15 @@ public final class PlayerActivity extends Activity {
         });
     }
     private String errorMessage(String code){
-        switch(code){case "not-ready":return "پلیر هنوز آماده نیست؛ کمی صبر کن یا تازه‌سازی کن.";case "player-error":return "پخش خطا دارد؛ اتصال یا نشست حساب را بررسی کن.";case "unavailable":return "این گزینه برای این پخش در دسترس نیست.";case "invalid-selection":return "گزینه تغییر کرده؛ فهرست را دوباره باز کن.";default:return "فرمان پخش اجرا نشد؛ دوباره امتحان کن یا تازه‌سازی کن.";}
+        switch(code){case "not-ready":return "پلیر هنوز آماده نیست؛ کمی صبر کن یا تازه‌سازی کن.";case "player-error":return "پخش خطا دارد؛ اتصال یا نشست حساب را بررسی کن.";case "media-network":return "دریافت ویدیو قطع شد. اتصال را بررسی کن و دوباره تلاش کن.";case "media-format":return "این ویدیو باز نشد. اگر نسخهٔ دیگری موجود است، آن را امتحان کن.";case "unavailable":return "این گزینه برای این پخش در دسترس نیست.";case "invalid-selection":return "گزینه تغییر کرده؛ فهرست را دوباره باز کن.";default:return "فرمان پخش اجرا نشد؛ دوباره امتحان کن یا تازه‌سازی کن.";}
     }
-    private void command(JSONObject request){String action=request.optString("action");if("play".equals(action)||"pause".equals(action)||"toggle".equals(action))startup.playbackCommand();execute(request,result->{if(!result.optBoolean("ok")){String message=errorMessage(result.optString("code"));controls.message(message);Toast.makeText(this,message,Toast.LENGTH_SHORT).show();showControls();}scheduleStatus(250);});}
-    private void reloadPlayer(){resetPlayer();web.reload();showControls();scheduleStatus(500);}
+    private void command(JSONObject request){String action=request.optString("action");
+        if(bufferStalled&&("play".equals(action)||"toggle".equals(action))){reloadPlayer();return;}
+        if("play".equals(action)||"pause".equals(action)||"toggle".equals(action))startup.playbackCommand();
+        execute(request,result->{if(!result.optBoolean("ok")){String message=errorMessage(result.optString("code"));controls.message(message);Toast.makeText(this,message,Toast.LENGTH_SHORT).show();showControls();}scheduleStatus(250);});
+    }
+    private void reloadPlayer(){buffer.resetRetry();refreshPlayer();}
+    private void refreshPlayer(){if(web==null)return;resetPlayer();web.reload();showControls();scheduleStatus(500);}
     private void seek(int seconds){command(with(request("seekBy"),"seconds",seconds));}
     private void menu(String title,String kind){
         handler.removeCallbacks(hide);
@@ -212,19 +240,19 @@ public final class PlayerActivity extends Activity {
         Dialog dialog=new Dialog(this);menuDialog=dialog;
         RoozApplication.secure(dialog.getWindow());
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(controls.u(22),controls.u(20),controls.u(22),controls.u(16));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff141b25);bg.setCornerRadius(controls.u(20));bg.setStroke(controls.u(1),0xff3a4655);panel.setBackground(bg);
-        TextView heading=controls.text(title,20,PlayerChrome.INK);heading.setGravity(Gravity.RIGHT);heading.setPadding(0,0,0,controls.u(16));panel.addView(heading);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(palette.surface);bg.setCornerRadius(controls.u(20));bg.setStroke(controls.u(1),palette.edge);panel.setBackground(bg);
+        TextView heading=controls.text(title,20,palette.ink);heading.setGravity(Gravity.RIGHT);heading.setPadding(0,0,0,controls.u(16));panel.addView(heading);
         ScrollView scroll=new ScrollView(this);LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);scroll.addView(options);panel.addView(scroll,new LinearLayout.LayoutParams(-1,controls.u(Math.min(300,labels.length*48))));
         TextView focus=null;
         for(int i=0;i<labels.length;i++){
-            final int index=i;TextView item=controls.text(labels[i],15,i==selected?PlayerChrome.LIME:PlayerChrome.INK);item.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);item.setPadding(controls.u(16),0,controls.u(16),0);item.setFocusable(true);item.setClickable(true);item.setPointerIcon(PointerIcon.getSystemIcon(this,PointerIcon.TYPE_HAND));
-            android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();android.graphics.drawable.GradientDrawable active=new android.graphics.drawable.GradientDrawable();active.setColor(PlayerChrome.LIME);active.setCornerRadius(controls.u(10));states.addState(new int[]{android.R.attr.state_focused},active);states.addState(new int[]{android.R.attr.state_hovered},new android.graphics.drawable.ColorDrawable(0xff33402a));states.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));item.setBackground(states);
+            final int index=i;TextView item=controls.text(labels[i],15,i==selected?palette.accent:palette.ink);item.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);item.setPadding(controls.u(16),0,controls.u(16),0);item.setFocusable(true);item.setClickable(true);item.setPointerIcon(PointerIcon.getSystemIcon(this,PointerIcon.TYPE_HAND));
+            android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();android.graphics.drawable.GradientDrawable active=new android.graphics.drawable.GradientDrawable();active.setColor(palette.accent);active.setCornerRadius(controls.u(10));states.addState(new int[]{android.R.attr.state_focused},active);states.addState(new int[]{android.R.attr.state_hovered},new android.graphics.drawable.ColorDrawable(palette.hover));states.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));item.setBackground(states);
             final android.graphics.drawable.Drawable marker=i==selected?getDrawable(getResources().getIdentifier("player_check","drawable",getPackageName())).mutate():null;
-            if(marker!=null){marker.setBounds(0,0,controls.u(20),controls.u(20));marker.setTint(PlayerChrome.LIME);item.setCompoundDrawables(marker,null,null,null);item.setCompoundDrawablePadding(controls.u(12));}
-            item.setOnFocusChangeListener((v,f)->{item.setTextColor(f?PlayerChrome.DARK:index==selected?PlayerChrome.LIME:PlayerChrome.INK);if(marker!=null)marker.setTint(f?PlayerChrome.DARK:PlayerChrome.LIME);});
+            if(marker!=null){marker.setBounds(0,0,controls.u(20),controls.u(20));marker.setTint(palette.accent);item.setCompoundDrawables(marker,null,null,null);item.setCompoundDrawablePadding(controls.u(12));}
+            item.setOnFocusChangeListener((v,f)->{item.setTextColor(f?palette.onAccent:index==selected?palette.accent:palette.ink);if(marker!=null)marker.setTint(f?palette.onAccent:palette.accent);});
             item.setOnClickListener(v->{choice.choose(index);dialog.dismiss();});options.addView(item,new LinearLayout.LayoutParams(-1,controls.u(48)));if(i==selected||focus==null)focus=item;
         }
-        TextView close=controls.text("بستن",14,PlayerChrome.LIME);close.setGravity(Gravity.CENTER);close.setPadding(0,controls.u(12),0,controls.u(8));close.setFocusable(true);close.setClickable(true);close.setOnClickListener(v->dialog.dismiss());close.setOnFocusChangeListener((v,f)->close.setBackgroundColor(f?0xff33402a:Color.TRANSPARENT));panel.addView(close);
+        TextView close=controls.text("بستن",14,palette.accent);close.setGravity(Gravity.CENTER);close.setPadding(0,controls.u(12),0,controls.u(8));close.setFocusable(true);close.setClickable(true);close.setOnClickListener(v->dialog.dismiss());close.setOnFocusChangeListener((v,f)->close.setBackgroundColor(f?palette.hover:Color.TRANSPARENT));panel.addView(close);
         dialog.setContentView(panel);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));dialog.getWindow().setLayout(controls.u(480),-2);dialog.setOnDismissListener(d->{menuDialog=null;if(remoteCursor!=null)remoteCursor.bindRoot();showControls();});dialog.show();dialog.getWindow().setLayout(controls.u(480),-2);if(focus!=null)focus.requestFocus();if(remoteCursor!=null)remoteCursor.bindDialog(dialog);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
@@ -251,7 +279,7 @@ public final class PlayerActivity extends Activity {
     @Override public void onBackPressed(){finish();}
     @SuppressWarnings("deprecation") private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
     @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();if(controls!=null&&controls.getVisibility()==View.VISIBLE&&menuDialog==null&&(getCurrentFocus()==null||getCurrentFocus()==web))controls.focusPlay();}}
-    @Override protected void onPause(){if(remoteCursor!=null)remoteCursor.pause();paused=true;statusRequest++;statusPending=false;confirmKey=-1;confirmTarget=null;pointer.cancel();handler.removeCallbacks(tick);handler.removeCallbacks(hide);if(web!=null){execute(request("pause"),result->{});web.onPause();}super.onPause();}
+    @Override protected void onPause(){if(remoteCursor!=null)remoteCursor.pause();paused=true;buffer.suspend();statusRequest++;statusPending=false;confirmKey=-1;confirmTarget=null;pointer.cancel();handler.removeCallbacks(tick);handler.removeCallbacks(hide);if(web!=null){execute(request("pause"),result->{});web.onPause();}super.onPause();}
     @Override protected void onResume(){super.onResume();if(!RoozApplication.session(this).isUnlocked()){finish();return;}paused=false;if(web!=null){web.onResume();scheduleStatus(0);}if(remoteCursor!=null)remoteCursor.resume();}
     @Override protected void onDestroy(){if(remoteCursor!=null)remoteCursor.destroy();dead=true;handler.removeCallbacksAndMessages(null);if(menuDialog!=null){menuDialog.setOnDismissListener(null);menuDialog.dismiss();menuDialog=null;}if(web!=null){root.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }

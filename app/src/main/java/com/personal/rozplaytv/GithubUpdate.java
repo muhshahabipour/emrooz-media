@@ -164,7 +164,7 @@ final class GithubUpdate {
 
     private void requireInstall(File apk,String version){
         if(activity.isFinishing()||activity.isDestroyed())return;
-        AlertDialog dialog=new AlertDialog.Builder(activity)
+        AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
             .setTitle("به‌روزرسانی لازم است")
             .setMessage("نسخهٔ "+version+" از GitHub دریافت و بررسی شد. برای ادامه آن را نصب کن.")
             .setPositiveButton("نصب نسخهٔ جدید",null)

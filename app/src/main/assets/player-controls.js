@@ -5,6 +5,7 @@
 })(typeof window!=='undefined'?window:null,function(){
   'use strict';
   var menus={captions:['getCaptionsList','getCurrentCaptions','setCurrentCaptions'],audio:['getAudioTracks','getCurrentAudioTrack','setCurrentAudioTrack'],quality:['getQualityLevels','getCurrentQuality','setCurrentQuality']};
+  var hiddenSiteControls=new WeakMap();
   function list(p,kind){try{var value=p[menus[kind][0]]();return Array.isArray(value)?value:[];}catch(_){return [];}}
   function time(p,getter){try{var value=Number(p[getter]());return Number.isFinite(value)?value:null;}catch(_){return null;}}
   function fail(code){return {ok:false,ready:false,code:code};}
@@ -14,6 +15,11 @@
     try{
       if(!win||typeof win.jwplayer!=='function')return fail('not-ready');
       var element=win.document&&win.document.querySelector('.jwplayer');
+      var video=element&&typeof element.querySelector==='function'&&element.querySelector('video');
+      if(video&&video.error){
+        if(video.error.code===2)return fail('media-network');
+        if(video.error.code===3||video.error.code===4)return fail('media-format');
+      }
       p=element&&element.id?win.jwplayer(element.id):win.jwplayer();
       if(!p||typeof p.getState!=='function')return fail('not-ready');
       state=p.getState();
@@ -22,11 +28,18 @@
       if(action==='status'){
         if(typeof p.play!=='function'||typeof p.pause!=='function')return fail('not-ready');
         var duration=time(p,'getDuration'),position=time(p,'getPosition');
-        var nativeControls=duration!==null&&position!==null&&state!=='idle';
-        var status={ok:true,ready:true,state:state,nativeControls:nativeControls,position:position===null?0:position,duration:duration>0?duration:0,
-          capabilities:{play:true,seek:nativeControls&&typeof p.seek==='function'&&duration>0,
+        var timelineReady=duration!==null&&position!==null;
+        var nativeControls=timelineReady&&state!=='idle'&&state!=='buffering'&&request.keepSiteControls!==true;
+        var status={ok:true,ready:true,state:state,nativeControls:nativeControls,position:position,duration:duration>0?duration:0,
+          capabilities:{play:true,seek:timelineReady&&typeof p.seek==='function'&&duration>0,
           captions:list(p,'captions').length>0&&typeof p.setCurrentCaptions==='function',audio:list(p,'audio').length>0&&typeof p.setCurrentAudioTrack==='function',quality:list(p,'quality').length>0&&typeof p.setCurrentQuality==='function',speed:typeof p.setPlaybackRate==='function'}};
-        try{if(typeof p.setControls==='function')p.setControls(!nativeControls);else status.nativeControls=false;}catch(_){status.nativeControls=false;}
+        try{
+          if(typeof p.setControls!=='function')status.nativeControls=false;
+          else if(Boolean(hiddenSiteControls.get(p))!==nativeControls){
+            p.setControls(!nativeControls);
+            hiddenSiteControls.set(p,nativeControls);
+          }
+        }catch(_){status.nativeControls=false;}
         return status;
       }
       if(action==='menu'||action==='select'){

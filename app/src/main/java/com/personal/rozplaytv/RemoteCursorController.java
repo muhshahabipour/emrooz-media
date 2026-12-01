@@ -32,6 +32,7 @@ final class RemoteCursorController {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SparseBooleanArray swallowed = new SparseBooleanArray();
     private final PointerDrawable pointer;
+    private RoozPalette palette;
     private ViewGroup surface;
     private Dialog dialog;
     private boolean paused, destroyed, scheduled, centered;
@@ -69,6 +70,7 @@ final class RemoteCursorController {
     RemoteCursorController(Activity activity, ViewGroup root, Listener listener) {
         this.root = root;
         this.listener = listener;
+        palette=RoozPalette.current(activity);
         preferences = activity.getSharedPreferences("rooz-input", Context.MODE_PRIVATE);
         pointer = new PointerDrawable(activity.getResources().getDisplayMetrics().density);
         state.setEnabled(preferences.getBoolean("virtual-cursor-button-choice", true));
@@ -76,6 +78,7 @@ final class RemoteCursorController {
     }
 
     boolean enabled() { return state.enabled(); }
+    void refreshAppearance(){palette=RoozPalette.current(root.getContext());pointer.invalidateSelf();}
     void setOverlayVisible(boolean visible){if(state.setOverlayVisible(visible))refreshOverlay();}
     void toggle() {
         boolean value=!enabled();
@@ -303,7 +306,7 @@ final class RemoteCursorController {
             if (paused || !state.visible()) return;
             int save = canvas.save();
             canvas.translate(state.x(), state.y());
-            arrow.setTint(state.pressed() ? 0xffc4f563 : 0xfffff5dc);
+            arrow.setTint(state.pressed()?palette.accent:palette.ink);
             arrow.draw(canvas);
             canvas.restoreToCount(save);
         }

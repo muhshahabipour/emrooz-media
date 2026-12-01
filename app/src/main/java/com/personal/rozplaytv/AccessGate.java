@@ -35,6 +35,7 @@ final class AccessGate {
 
     private final MainActivity activity;
     private final SharedPreferences preferences;
+    private final RoozPalette palette;
     private final AtomicBoolean checking=new AtomicBoolean();
     private final ScrollView scroll;
     private final LinearLayout panel;
@@ -45,9 +46,11 @@ final class AccessGate {
     AccessGate(MainActivity activity,Runnable open){
         this.activity=activity;
         this.open=open;
+        palette=RoozPalette.current(activity);
         preferences=activity.getSharedPreferences("rooz-access",Context.MODE_PRIVATE);
         scroll=new ScrollView(activity);
         scroll.setFillViewport(true);
+        scroll.setBackgroundColor(palette.background);
         panel=new LinearLayout(activity);
         panel.setGravity(Gravity.CENTER);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -56,6 +59,7 @@ final class AccessGate {
         scroll.addView(panel);
         status=new TextView(activity);
         status.setTextSize(19);
+        status.setTextColor(palette.ink);
         status.setGravity(Gravity.CENTER);
         panel.addView(status);
     }
@@ -118,10 +122,12 @@ final class AccessGate {
         code.setText(deviceCode);
         code.setTextDirection(View.TEXT_DIRECTION_LTR);
         code.setTextSize(24);
+        code.setTextColor(palette.accent);
         code.setGravity(Gravity.CENTER);
         panel.addView(code);
         Button close=new Button(activity);
         close.setText("خروج");
+        palette.apply(close);
         close.setOnClickListener(v->activity.finish());
         panel.addView(close);
         close.requestFocus();
@@ -135,6 +141,7 @@ final class AccessGate {
         EditText confirm=setup?pinField("تکرار PIN"):null;
         Button submit=new Button(activity);
         submit.setText(setup?"ثبت و ورود":"باز کردن");
+        palette.apply(submit);
         submit.setFilterTouchesWhenObscured(true);
         panel.addView(submit);
         View.OnClickListener attempt=v->{
@@ -167,6 +174,9 @@ final class AccessGate {
     private EditText pinField(String label){
         EditText field=new EditText(activity);
         field.setHint(label);
+        field.setTextColor(palette.ink);
+        field.setHintTextColor(palette.muted);
+        field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(palette.accent));
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
