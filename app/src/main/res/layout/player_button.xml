@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:orientation="horizontal"
+        android:layoutDirection="ltr" android:gravity="center_vertical"
+        android:focusable="false" android:clickable="false"
+        android:importantForAccessibility="noHideDescendants">
+        <ImageView android:id="@+id/player_button_icon"
+            android:layout_width="29px" android:layout_height="29px"
+            android:scaleType="fitCenter" android:focusable="false"
+            android:clickable="false" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/player_button_label"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#EFF2EA" android:textSize="16px"
+            android:includeFontPadding="false" android:singleLine="true"
+            android:textDirection="rtl" android:focusable="false"
+            android:clickable="false" android:importantForAccessibility="no" />
+    </LinearLayout>
+</merge>

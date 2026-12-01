@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="color-scheme" content="dark light">
+<title>دانلود روز</title>
+<link rel="stylesheet" href="ui.css">
+<script src="lucide.min.js" defer></script>
+<script src="ui.js" defer></script>
+</head>
+<body>
+<div id="app" class="app-shell">
+<aside class="sidebar" aria-label="فهرست اصلی">
+  <div class="brand"><img src="brand-logo.png" alt="" width="44" height="44"><span>دانلود روز</span></div>
+  <nav id="primary-nav" aria-label="بخش‌ها"></nav>
+  <div class="sidebar-bottom"><button type="button" id="theme-mode" data-action="theme" data-focus="theme-mode" aria-pressed="false"><i data-lucide="sun" aria-hidden="true"></i><span>تم روشن</span></button><div id="session-actions"><button type="button" data-action="login" data-focus="sidebar-login"><i data-lucide="user-round" aria-hidden="true"></i><span>ورود به حساب</span></button></div></div>
+</aside>
+<div class="main-shell">
+  <header class="main-header"><form id="search-form" role="search"><label class="search-box"><i data-lucide="search" aria-hidden="true"></i><input id="search-query" type="search" aria-label="جستجوی فیلم و سریال" placeholder="جستجوی فیلم و سریال" autocomplete="off" data-focus="search-query"></label><button type="submit" data-focus="search-submit">جستجو</button></form><div class="header-tools" aria-label="ابزارهای کنترل"><button type="button" id="input-mode" class="input-mode" data-action="input-mode" data-focus="input-mode" aria-pressed="false"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i><span>نشانگر مجازی</span></button><button type="button" class="read-page" data-action="read-page" data-focus="read-page">پیمایش صفحه</button></div></header>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <main id="content" tabindex="-1" aria-label="محتوای صفحه"></main>
+</div>
+</div>
+<noscript>برای نمایش محتوا، جاوااسکریپت باید فعال باشد.</noscript>
+</body>
+</html>
