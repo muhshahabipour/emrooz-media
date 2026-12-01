@@ -1,27 +1,27 @@
-# دانلود روز برای Android TV
+# Rooz for Android TV
 
-اپ فارسی برای مرور، جست‌وجو، پخش و دانلود فیلم و سریال از سرویس دانلود روز، با رابط مناسب کنترل تلویزیون. نسخهٔ فعلی کد `0.5.7` است و برای **Android TV و اندرویدباکس با Android 8.0 یا جدیدتر** ساخته می‌شود.
+Rooz is a Persian-language app for browsing, searching, streaming, and downloading movies and TV shows from the Download Rooz service using a TV remote. The current source version is `0.5.7` and supports **Android TV and Android TV boxes running Android 8.0 or later**.
 
-## امکانات
+## Features
 
-- مرور فهرست، جست‌وجوی پیشرفته، جزئیات فیلم و انتخاب فصل و قسمت سریال
-- پخش آنلاین با کنترل تلویزیون و انتخاب کیفیت، صدا و زیرنویس در صورت ارائهٔ سرویس
-- مدیریت علاقه‌مندی‌ها، فهرست تماشا و موارد دیده‌شده با حساب دانلود روز
-- دانلود فایل در `Downloads/ROOZ TV` و مشاهده یا لغو دانلود از داخل برنامه
-- فعال‌سازی روی یک دستگاه، قفل PIN و پشتیبانی از به‌روزرسانی اجباری از GitHub Releases
+- Browse the catalog, use advanced search, view movie details, and select TV seasons and episodes.
+- Control streaming with a TV remote. Choose video quality, audio tracks, and subtitles when the service provides them.
+- Manage favorites, your watchlist, and watched titles with your Download Rooz account.
+- Save files to `Downloads/ROOZ TV` and monitor or cancel downloads in the app.
+- Activate the app on one device, protect access with a PIN, and enable required updates through GitHub Releases.
 
-## نصب و فعال‌سازی
+## Installation and activation
 
-1. فایل `Download-Rooz-0.5.7-enrollment.apk` را روی تلویزیون نصب و باز کنید. صفحهٔ ثبت، کد ۳۲ کاراکتری دستگاه را نشان می‌دهد.
-2. با همان کد، نسخهٔ فعال‌شده را طبق بخش ساخت APK بسازید و **روی همان نصب** نصب کنید. حذف اپ یا پاک‌کردن داده‌ها ممکن است کلید ثبت‌شده در Android Keystore را از بین ببرد و ثبت دوباره لازم شود.
-3. در اولین ورود، یک PIN شش تا دوازده رقمی تعیین کنید. برنامه پس از بازگشت از پس‌زمینه دوباره PIN می‌خواهد و تلاش‌های ناموفق پیاپی را با تأخیر محدود می‌کند.
-4. از داخل برنامه وارد حساب دانلود روز شوید. اتصال به سرویس و Android System WebView سازگار برای ورود و پخش لازم‌اند.
+1. Install and open `Download-Rooz-0.5.7-enrollment.apk` on your TV. The enrollment screen displays a 32-character device code.
+2. Build the activated APK with that code using the instructions below. Install it over the enrollment APK. Uninstalling the app or clearing its data may remove the registered Android Keystore key and require re-enrollment.
+3. Set a PIN of 6 to 12 digits when you first open the activated app. The app asks for the PIN again after you return from the background and delays repeated failed attempts.
+4. Sign in to your Download Rooz account in the app. Sign-in and playback require service access and a compatible Android System WebView.
 
-## ساخت APK
+## Build the APK
 
-پیش‌نیازها شامل Python 3، Node.js، JDK 17 یا جدیدتر، Android SDK Platform 35 و Build Tools 35.0.0 هستند. ساخت APK به یک Keystore موجود نیاز دارد. برای نصب روی نسخهٔ قبلی، همان کلید امضا را استفاده کنید.
+You need Python 3, Node.js, JDK 17 or later, Android SDK Platform 35, Build Tools 35.0.0, and an existing signing keystore. Use the same signing key to install over an existing version.
 
-دستور زیر APK ثبت دستگاه را می‌سازد. مسیرهای نمونه را با مسیرهای سیستم خودتان جایگزین کنید.
+The following command builds the enrollment APK. Replace the example paths with your own.
 
 ```sh
 python3 build_local.py \
@@ -30,22 +30,22 @@ python3 build_local.py \
   --keystore /private/rooz.keystore
 ```
 
-برای ساخت `Download-Rooz-0.5.7.apk`، گزینهٔ `--allowed-device` را با کد ۳۲ کاراکتری دستگاه به همان دستور اضافه کنید. خروجی در پوشهٔ `build/` قرار می‌گیرد.
+To build `Download-Rooz-0.5.7.apk`, add `--allowed-device` followed by the 32-character code. The APK is written to `build/`.
 
-اسکریپت رمز Keystore را هنگام امضا می‌پرسد. برای ساخت خودکار از `ROOZ_KEYSTORE_PASSWORD` و در صورت تفاوت رمز کلید، از `ROOZ_KEY_PASSWORD` استفاده کنید. در محیطی که فقط JRE دارد، می‌توانید مسیر کامپایلر Eclipse را با `--ecj /path/to/ecj.jar` به اسکریپت‌های ساخت و آزمون بدهید.
+The build script prompts for the keystore password. For automated builds, set `ROOZ_KEYSTORE_PASSWORD` and, if the key has a different password, `ROOZ_KEY_PASSWORD`. If your environment has only a JRE, pass `--ecj /path/to/ecj.jar` to the build and verification scripts.
 
-## انتشار به‌روزرسانی
+## Publish an update
 
-برای فعال کردن بررسی نسخه هنگام ساخت APK دستگاه، مقصد عمومی GitHub Releases را با `--github-repo OWNER/REPO` یا متغیر `ROOZ_GITHUB_REPO` مشخص کنید.
+To enable update checks, set a public GitHub repository when building the activated APK by passing `--github-repo OWNER/REPO` or setting `ROOZ_GITHUB_REPO`.
 
-- قبل از انتشار، `VERSION_NAME` و `VERSION_CODE` را در [اسکریپت ساخت](build_local.py) افزایش دهید.
-- تگ Release و نام APK را با نسخه هماهنگ کنید. برای مثال، تگ `v0.5.8` باید فایل `Download-Rooz-0.5.8.apk` را در بخش Assets داشته باشد.
-- APK را با همان کلید امضا و همان کد دستگاه بسازید. پس از تأیید بسته، امضا و سازگاری دستگاه، برنامه نصب نسخهٔ تازه را برای ادامه اجباری می‌کند. تأیید نصب در نصب‌کنندهٔ اندروید انجام می‌شود.
+- Increase `VERSION_NAME` and `VERSION_CODE` in the [build script](build_local.py).
+- Match the release tag and APK filename to the version. For example, attach `Download-Rooz-0.5.8.apk` to the stable release tagged `v0.5.8`.
+- Build the APK using the same signing key and device code. After verifying the package, signature, and device compatibility, the app requires the update to continue. Confirm installation in the Android package installer.
 
-## آزمون‌ها و وضعیت
+## Tests and verification
 
 ```sh
 python3 verify_local.py
 ```
 
-آزمون‌ها استخراج داده، اتصال، رابط، پلیر، قفل دستگاه و انتخاب نسخهٔ GitHub را پوشش می‌دهند. ساخت و امضای APK در محیط توسعه بررسی شده است. اجرای کامل نسخهٔ فعلی روی تلویزیون واقعی و پخش با حساب زنده هنوز تأیید نشده است.
+The tests cover data extraction, networking, the app interface, playback controls, device access, and GitHub release selection. APK builds and signing have been verified in the development environment. The current version still needs end-to-end testing on a physical TV with a live account.
