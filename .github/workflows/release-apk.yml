@@ -1,0 +1,48 @@
+name: Publish signed Android APK
+
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Android version name, such as 0.5.10
+        required: true
+      blob:
+        description: Git blob SHA of the signed public APK
+        required: true
+      sha256:
+        description: Verified SHA-256 of the APK
+        required: true
+      notes:
+        description: Release notes
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency: release-apk
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      APK_BLOB: ${{ inputs.blob }}
+      APK_SHA256: ${{ inputs.sha256 }}
+      RELEASE_NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Verify the signed artifact and publish it as latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$APK_BLOB" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          apk="Download-Rooz-$VERSION.apk"
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$APK_BLOB" \
+            -H 'Accept: application/vnd.github.raw+json' > "$apk"
+          printf '%s  %s\n' "$APK_SHA256" "$apk" | sha256sum --check
+          gh release create "v$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --title "Emrooz Media v$VERSION" --notes "$RELEASE_NOTES"
