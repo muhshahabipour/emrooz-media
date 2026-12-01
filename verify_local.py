@@ -11,7 +11,7 @@ sources=[base/(x+'.java') for x in ['AccessPolicy','GithubRelease','SitePolicy',
 cp=str(ROOT/'libs/jsoup.jar')+':'+str(ROOT/'tests/json.jar')
 subprocess.run(compiler+['-source','8','-target','8','-encoding','UTF-8','-cp',cp,'-d',str(out)]+list(map(str,sources)),check=True,cwd=ROOT)
 for name in ['ParserTest','com.personal.rozplaytv.PolicyTest','IntegrationTest','com.personal.rozplaytv.GithubReleaseTest','com.personal.rozplaytv.AccessPolicyTest','com.personal.rozplaytv.PlayerStartupTest','com.personal.rozplaytv.AuthFlowTest','com.personal.rozplaytv.PlayerPresentationTest','com.personal.rozplaytv.PlayerPointerTest','com.personal.rozplaytv.RemoteCursorTest']:
- subprocess.run(['java','-cp',str(out)+':'+cp,name],check=True,cwd=ROOT)
+ subprocess.run(['java','-Djava.io.tmpdir='+str(out),'-cp',str(out)+':'+cp,name],check=True,cwd=ROOT)
 if (ROOT/'tests/ui').is_dir():
  for script in sorted((ROOT/'tests/ui').glob('*.test.js')):subprocess.run(['node',str(script)],check=True,cwd=ROOT)
 

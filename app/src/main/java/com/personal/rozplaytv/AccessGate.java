@@ -16,7 +16,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,8 +24,6 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.zip.ZipFile;
-import java.util.zip.ZipEntry;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -35,7 +32,6 @@ final class AccessGate {
     private static final Object PIN_LOCK=new Object();
     private static final String DEVICE_KEY="rooz-device-v1";
     private static final String PIN_KEY="rooz-pin-v1";
-    private static final String BINDING="assets/allowed-device.txt";
 
     private final MainActivity activity;
     private final SharedPreferences preferences;
@@ -72,10 +68,14 @@ final class AccessGate {
 
     private void checkDevice(){
         try{
+            if(isPublicInstall(activity)){
+                onUi(this::showPin);
+                return;
+            }
             deviceCode=localDeviceCode();
             String allowed;
-            try(InputStream input=activity.getAssets().open("allowed-device.txt")){
-                allowed=readBinding(input);
+            try(InputStream input=activity.getAssets().open(AccessPolicy.DEVICE_BINDING)){
+                allowed=AccessPolicy.readBinding(input);
             }catch(FileNotFoundException absent){allowed="";}
             final boolean authorized=AccessPolicy.authorized(deviceCode,allowed);
             onUi(()->{if(authorized)showPin();else showDeviceCode();});
@@ -101,24 +101,15 @@ final class AccessGate {
         return AccessPolicy.deviceCode(store.getCertificate(DEVICE_KEY).getPublicKey().getEncoded());
     }
 
-    static boolean matchesUpdate(java.io.File apk)throws Exception{
-        try(ZipFile archive=new ZipFile(apk)){
-            ZipEntry entry=archive.getEntry(BINDING);
-            if(entry==null||entry.getSize()!=32)return false;
-            try(InputStream input=archive.getInputStream(entry)){
-                return AccessPolicy.authorized(localDeviceCode(),readBinding(input));
-            }
-        }
+    static boolean matchesUpdate(Context context,java.io.File apk)throws Exception{
+        boolean installedPublic=isPublicInstall(context);
+        return AccessPolicy.matchesUpdate(apk,installedPublic,installedPublic?null:localDeviceCode());
     }
 
-    private static String readBinding(InputStream input)throws IOException{
-        ByteArrayOutputStream output=new ByteArrayOutputStream(32);
-        int value;
-        while((value=input.read())!=-1){
-            if(output.size()==32)return "";
-            output.write(value);
-        }
-        return new String(output.toByteArray(),StandardCharsets.US_ASCII);
+    private static boolean isPublicInstall(Context context)throws IOException{
+        try(InputStream input=context.getAssets().open(AccessPolicy.PUBLIC_INSTALL)){
+            return AccessPolicy.isPublicMarker(input);
+        }catch(FileNotFoundException absent){return false;}
     }
 
     private void showDeviceCode(){

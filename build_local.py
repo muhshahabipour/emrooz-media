@@ -15,9 +15,9 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION_NAME = '0.5.7'
-ENROLLMENT_VERSION_CODE = '29'
-VERSION_CODE = '30'
+VERSION_NAME = '0.5.8'
+ENROLLMENT_VERSION_CODE = '31'
+VERSION_CODE = '32'
 
 def run(*args, env=None):
     subprocess.run([str(a) for a in args], check=True, cwd=ROOT, env=env)
@@ -31,7 +31,9 @@ def main():
     parser.add_argument('--github-repo', default=os.environ.get('ROOZ_GITHUB_REPO', ''),
                         help='Public GitHub Releases repository, as owner/repo')
     parser.add_argument('--allowed-device', default=os.environ.get('ROOZ_ALLOWED_DEVICE', ''),
-                        help='32-character enrollment code shown on the authorized TV')
+                        help='Build a private APK for this 32-character device code')
+    parser.add_argument('--enrollment', action='store_true',
+                        help='Build an enrollment-only APK for private installation')
     options = parser.parse_args()
     device = options.allowed_device.strip().upper()
     repo = options.github_repo
@@ -39,9 +41,9 @@ def main():
         parser.error('--github-repo must be owner/repo')
     if device and not re.fullmatch(r'[0-9A-F]{32}', device):
         parser.error('--allowed-device must be a 32-character hexadecimal code')
-    if repo and not device:
-        parser.error('--github-repo requires an authorized device')
-    version_code = VERSION_CODE if device else ENROLLMENT_VERSION_CODE
+    if options.enrollment and (device or repo):
+        parser.error('--enrollment cannot be combined with --allowed-device or --github-repo')
+    version_code = ENROLLMENT_VERSION_CODE if options.enrollment else VERSION_CODE
     key = options.keystore.resolve()
     if not key.is_file():
         raise SystemExit('Existing signing key was not found; refusing to generate a different update identity.')
@@ -75,12 +77,14 @@ def main():
     with zipfile.ZipFile(out / 'unsigned.apk', 'a', zipfile.ZIP_DEFLATED) as archive:
         if device:
             archive.writestr('assets/allowed-device.txt', device.encode('ascii'))
+        elif not options.enrollment:
+            archive.writestr('assets/public-install.txt', b'public')
         if repo:
             archive.writestr('assets/github-update-repository.txt', repo.encode('ascii'))
         for file in sorted((out / 'dex').glob('*.dex')):
             archive.write(file, file.name)
     run(tools / 'zipalign', '-f', '-p', '4', out / 'unsigned.apk', out / 'aligned.apk')
-    suffix = '' if device else '-enrollment'
+    suffix = '-enrollment' if options.enrollment else ''
     apk = out / f'Download-Rooz-{VERSION_NAME}{suffix}.apk'
     signing_env = os.environ.copy()
     if 'ROOZ_KEYSTORE_PASSWORD' not in signing_env:

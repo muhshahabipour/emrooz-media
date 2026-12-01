@@ -97,7 +97,7 @@ final class GithubUpdate {
                 !release.version.equals(candidate.versionName)||versionCode(candidate)<=versionCode(installed)||
                 candidate.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)return false;
         Signature[] current=signers(installed);
-        return current!=null&&current.length>0&&Arrays.equals(current,signers(candidate))&&AccessGate.matchesUpdate(file);
+        return current!=null&&current.length>0&&Arrays.equals(current,signers(candidate))&&AccessGate.matchesUpdate(activity,file);
     }
 
     private static long versionCode(PackageInfo info){
