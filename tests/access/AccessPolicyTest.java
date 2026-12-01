@@ -20,10 +20,6 @@ public final class AccessPolicyTest {
         check(!AccessPolicy.authorized(other,device),"Second device denied");
         check(!AccessPolicy.authorized(device,"")&&!AccessPolicy.authorized(device,null),"Enrollment build denied");
         check(!AccessPolicy.authorized(device,device+"F"),"Malformed binding denied");
-        check(!AccessPolicy.validPin("12345")&&AccessPolicy.validPin("123456")&&AccessPolicy.validPin("000000"),"PIN length");
-        check(!AccessPolicy.validPin("1234567890123")&&!AccessPolicy.validPin("123e56"),"PIN format");
-        check(AccessPolicy.cooldownMillis(4)==0&&AccessPolicy.cooldownMillis(5)==30000,"Retry limit starts on attempt five");
-        check(AccessPolicy.cooldownMillis(6)==60000&&AccessPolicy.cooldownMillis(12)==1920000,"Bounded exponential delay");
         File publicApk=archive(AccessPolicy.PUBLIC_INSTALL,"public");
         File privateApk=archive(AccessPolicy.DEVICE_BINDING,device);
         File enrollmentApk=archive("enrollment-fixture","");
@@ -39,7 +35,7 @@ public final class AccessPolicyTest {
         }finally{
             for(File file:new File[]{publicApk,privateApk,enrollmentApk,invalidApk})Files.deleteIfExists(file.toPath());
         }
-        System.out.println("Access policy: 17 checks passed");
+        System.out.println("Access policy: 13 checks passed");
     }
 
     private static File archive(String asset,String value)throws Exception{

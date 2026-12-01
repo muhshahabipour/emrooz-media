@@ -22,7 +22,7 @@ public final class DownloadService extends Service {
     private final ExecutorService queue=Executors.newSingleThreadExecutor();
     private final AtomicInteger pending=new AtomicInteger();private volatile boolean canceled;private final Handler main=new Handler(Looper.getMainLooper());private int lastStart;
     private String agent;private NotificationManager notifications;private PowerManager.WakeLock wake;private static final int NOTICE=41;
-    @Override public void onCreate(){super.onCreate();agent=WebSettings.getDefaultUserAgent(this);notifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);notifications.createNotificationChannel(new NotificationChannel("downloads","دریافت‌های دانلود روز",NotificationManager.IMPORTANCE_LOW));wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ROOZTV:download");wake.setReferenceCounted(false);}
+    @Override public void onCreate(){super.onCreate();agent=WebSettings.getDefaultUserAgent(this);notifications=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);notifications.createNotificationChannel(new NotificationChannel("downloads","دریافت‌های امروز مدیا",NotificationManager.IMPORTANCE_LOW));wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ROOZTV:download");wake.setReferenceCounted(false);}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null){stopSelf();return START_NOT_STICKY;}
         if("cancel".equals(intent.getAction())){canceled=true;canceledJobs();queue.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY;}

@@ -65,7 +65,7 @@ public final class PlayerActivity extends Activity {
         super.onCreate(state);
         RoozApplication.secure(getWindow());
         palette=RoozPalette.current(this);
-        if(!RoozApplication.session(this).isUnlocked()){finish();return;}
+        if(!RoozApplication.session(this).isAuthorized()){finish();return;}
         // Both window input and the virtual remote pointer dispatch through this view.
         root=new FrameLayout(this){
             @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -280,6 +280,6 @@ public final class PlayerActivity extends Activity {
     @SuppressWarnings("deprecation") private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
     @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();if(controls!=null&&controls.getVisibility()==View.VISIBLE&&menuDialog==null&&(getCurrentFocus()==null||getCurrentFocus()==web))controls.focusPlay();}}
     @Override protected void onPause(){if(remoteCursor!=null)remoteCursor.pause();paused=true;buffer.suspend();statusRequest++;statusPending=false;confirmKey=-1;confirmTarget=null;pointer.cancel();handler.removeCallbacks(tick);handler.removeCallbacks(hide);if(web!=null){execute(request("pause"),result->{});web.onPause();}super.onPause();}
-    @Override protected void onResume(){super.onResume();if(!RoozApplication.session(this).isUnlocked()){finish();return;}paused=false;if(web!=null){web.onResume();scheduleStatus(0);}if(remoteCursor!=null)remoteCursor.resume();}
+    @Override protected void onResume(){super.onResume();if(!RoozApplication.session(this).isAuthorized()){finish();return;}paused=false;if(web!=null){web.onResume();scheduleStatus(0);}if(remoteCursor!=null)remoteCursor.resume();}
     @Override protected void onDestroy(){if(remoteCursor!=null)remoteCursor.destroy();dead=true;handler.removeCallbacksAndMessages(null);if(menuDialog!=null){menuDialog.setOnDismissListener(null);menuDialog.dismiss();menuDialog=null;}if(web!=null){root.removeView(web);web.destroy();web=null;}super.onDestroy();}
 }

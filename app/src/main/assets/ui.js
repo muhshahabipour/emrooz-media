@@ -272,7 +272,7 @@
         if (!nav.current(token)) return;
         loading = false; content.setAttribute('aria-busy','false');
         if(page){render(previous&&previous.focus);if(previous)content.scrollTop=previous.scroll;}
-        else content.innerHTML = '<section class="empty"><span class="eyebrow">دانلود روز</span><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
+        else content.innerHTML = '<section class="empty"><span class="eyebrow">امروز مدیا</span><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
         if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,menu:''};
         showError(error, () => navigate(valid, options)); icons();
         if (!page) focusTo('retry');
@@ -448,7 +448,7 @@
       }
       content.innerHTML=(page.requiresLogin?'<section class="login-panel panel"><div>'+icon('user-round')+'<h2>ورود به حساب کاربری</h2><p>برای دسترسی به این بخش، وارد حساب خود شوید.</p></div>'+button('ورود به حساب','login',' data-focus="content-login"','primary')+'</section>':'')+
         list(page.messages).map(message=>'<div class="site-message '+(message.type==='error'?'error':'')+'">'+e(message.text)+'</div>').join('')+
-        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><span class="eyebrow">دانلود روز</span><h1>'+e(page.title||'روز')+'</h1></header>')+
+        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+e(page.title||'روز')+'</h1></header>')+
         (advanced?renderForms(forms,true):'')+
         (hasDetail?'<section class="sources"><div class="section-heading"><h2>لینک‌های دانلود و پخش</h2></div>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
@@ -466,7 +466,7 @@
       authReturnTarget=null;
       ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin();loading=false;if(!localMenu){menuFocus=focusKey();menuScroll=content.scrollTop;}localMenu=name;clearStatus();
       const keys=name==='account'?['account','lists','updates','subscription','comments','support','email','password','invite','avatar']:['advanced','categories','top','awards','channels','directors','help','terms'];
-      content.innerHTML='<header class="page-heading"><span class="eyebrow">دانلود روز</span><h1>'+ (name==='account'?'حساب و اشتراک':'کشف داستان بعدی')+'</h1></header><div class="menu-grid">'+keys.map(key=>routeButton(key,'menu-tile')).join('')+'</div>'+(name==='account'?'<div class="row section">'+(authState==='authenticated'?button('خروج از حساب','logout',' data-focus="menu-logout"','danger'):button('ورود به حساب','login',' data-focus="menu-login"'))+'</div>':'');
+      content.innerHTML='<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+ (name==='account'?'حساب و اشتراک':'کشف داستان بعدی')+'</h1></header><div class="menu-grid">'+keys.map(key=>routeButton(key,'menu-tile')).join('')+'</div>'+(name==='account'?'<div class="row section">'+(authState==='authenticated'?button('خروج از حساب','logout',' data-focus="menu-logout"','danger'):button('ورود به حساب','login',' data-focus="menu-login"'))+'</div>':'');
       content.scrollTop=0;icons();focusTo('route-'+keys[0]);
     }
     function renderDownloadJobs(jobs) {
@@ -479,7 +479,7 @@
     function showDownloads() {
       ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin(); loading=false;
       if (!localMenu) {menuFocus=focusKey();menuScroll=content.scrollTop;} localMenu='downloads'; clearStatus();
-      content.innerHTML='<header class="page-heading"><span class="eyebrow">دانلود روز</span><h1>دریافت‌ها</h1></header><div class="row queue-actions">' + button('تازه‌سازی','refresh-downloads',' data-focus="refresh-downloads"') + button('لغو دریافت‌های فعال','cancel-downloads',' data-focus="cancel-downloads"','danger') + '</div><div id="download-results" aria-busy="true">'+downloadSkeleton()+'</div>';
+      content.innerHTML='<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>دریافت‌ها</h1></header><div class="row queue-actions">' + button('تازه‌سازی','refresh-downloads',' data-focus="refresh-downloads"') + button('لغو دریافت‌های فعال','cancel-downloads',' data-focus="cancel-downloads"','danger') + '</div><div id="download-results" aria-busy="true">'+downloadSkeleton()+'</div>';
       content.scrollTop=0;content.setAttribute('aria-busy','false');focusTo('refresh-downloads');queuePoller.start();
     }
     async function mutate(action,payload,focus) {

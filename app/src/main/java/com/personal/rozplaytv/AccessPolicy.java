@@ -57,11 +57,4 @@ final class AccessPolicy {
         }
         return new String(output.toByteArray(),StandardCharsets.US_ASCII);
     }
-
-    static boolean validPin(String pin){return pin.matches("[0-9]{6,12}");}
-
-    static long cooldownMillis(int failures){
-        if(failures<5)return 0;
-        return 30000L<<Math.min(6,failures-5);
-    }
 }

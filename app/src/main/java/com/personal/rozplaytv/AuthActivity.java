@@ -22,7 +22,7 @@ public final class AuthActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         RoozApplication.secure(getWindow());
-        if(!RoozApplication.session(this).isUnlocked()){finish();return;}
+        if(!RoozApplication.session(this).isAuthorized()){finish();return;}
         scale=getResources().getDisplayMetrics().widthPixels/1280f;
         palette=RoozPalette.current(this);lightTheme=palette.light;
         font=Typeface.createFromAsset(getAssets(),"vazirmatn-medium.ttf");
@@ -109,6 +109,6 @@ public final class AuthActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent event){if(cursor!=null&&cursor.handle(event))return true;return super.dispatchKeyEvent(event);}
     @Override public void onBackPressed(){boolean entry=true;try{entry=java.net.URI.create(SitePolicy.siteUrl(web.getUrl())).getPath().matches("/user/login/?");}catch(Exception ignored){}if(formVisible&&!entry&&web.canGoBack())web.goBack();else cancelLogin();}
     @Override protected void onPause(){paused=true;if(cursor!=null)cursor.pause();if(web!=null){web.onPause();CookieManager.getInstance().flush();}super.onPause();}
-    @Override protected void onResume(){super.onResume();if(!RoozApplication.session(this).isUnlocked()){finish();return;}paused=false;if(web!=null)web.onResume();if(cursor!=null){cursor.resume();cursorToggle.setText(cursor.enabled()?"نشانگر روشن":"نشانگر مجازی");}if(pageFinished)checkSession(pageTicket);}
+    @Override protected void onResume(){super.onResume();if(!RoozApplication.session(this).isAuthorized()){finish();return;}paused=false;if(web!=null)web.onResume();if(cursor!=null){cursor.resume();cursorToggle.setText(cursor.enabled()?"نشانگر روشن":"نشانگر مجازی");}if(pageFinished)checkSession(pageTicket);}
     @Override protected void onDestroy(){flow.cancel();handler.removeCallbacksAndMessages(null);if(cursor!=null)cursor.destroy();if(web!=null){((android.view.ViewGroup)web.getParent()).removeView(web);web.destroy();web=null;}super.onDestroy();}
 }

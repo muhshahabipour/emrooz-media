@@ -29,25 +29,16 @@ public final class MainActivity extends Activity {
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private final LruCache<String,byte[]> images=new LruCache<String,byte[]>(12*1024*1024){@Override protected int sizeOf(String k,byte[] v){return v.length;}};
     private String fileRequest,downloadRequest,downloadRef;
-    private boolean authOpen,foreground,workspaceOpen,updateChecked;
+    private boolean authOpen,updateChecked;
     private AlertDialog activeDialog;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         RoozApplication.secure(getWindow());
-        if(RoozApplication.session(this).isUnlocked())openWorkspace();else showAccess();
+        if(RoozApplication.session(this).isAuthorized())openWorkspace();
+        else new AccessGate(this,this::openWorkspace).show();
         immersive();
     }
-    private void showAccess(){
-        workspaceOpen=false;
-        if(activeDialog!=null)activeDialog.dismiss();
-        releaseWebView();
-        if(repository!=null)repository.clear();
-        images.evictAll();
-        new AccessGate(this,this::openWorkspace).show();
-    }
-    boolean isAccessForeground(){return foreground;}
     private void openWorkspace(){
-        workspaceOpen=true;
         RoozPalette palette=RoozPalette.current(this);
         try{
             ui=new WebView(this);ui.setBackgroundColor(palette.background);
@@ -123,7 +114,7 @@ public final class MainActivity extends Activity {
     }
     private final class Bridge{
         @JavascriptInterface public void request(String raw){
-            if(!RoozApplication.session(MainActivity.this).isUnlocked()||raw==null||raw.length()>262144)return;
+            if(!RoozApplication.session(MainActivity.this).isAuthorized()||raw==null||raw.length()>262144)return;
             try{
                 JSONObject req=new JSONObject(raw);String id=req.optString("id");
                 if(id.isEmpty()||id.length()>100)return;
@@ -243,7 +234,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showCursorDialog(AlertDialog.Builder builder){
-        if(!RoozApplication.session(this).isUnlocked()||isFinishing()||isDestroyed())return;
+        if(!RoozApplication.session(this).isAuthorized()||isFinishing()||isDestroyed())return;
         if(activeDialog!=null)activeDialog.dismiss();
         AlertDialog dialog=builder.create();
         activeDialog=dialog;
@@ -323,14 +314,13 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(ui==null){finish();return;}
-        ui.evaluateJavascript("window.RoozApp ? window.RoozApp.back() : false",result->{if(!"true".equals(result))showCursorDialog(dialogBuilder().setMessage("از دانلود روز خارج می‌شوی؟").setNegativeButton("ادامه",null).setPositiveButton("خروج",(d,w)->finish()));});
+        ui.evaluateJavascript("window.RoozApp ? window.RoozApp.back() : false",result->{if(!"true".equals(result))showCursorDialog(dialogBuilder().setMessage("از امروز مدیا خارج می‌شوی؟").setNegativeButton("ادامه",null).setPositiveButton("خروج",(d,w)->finish()));});
     }
     @SuppressWarnings("deprecation") private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
-    @Override protected void onPause(){foreground=false;if(cursor!=null)cursor.pause();if(ui!=null){ui.onPause();CookieManager.getInstance().flush();}super.onPause();}
+    @Override protected void onPause(){if(cursor!=null)cursor.pause();if(ui!=null){ui.onPause();CookieManager.getInstance().flush();}super.onPause();}
     @Override protected void onResume(){
-        super.onResume();foreground=true;
-        if(!RoozApplication.session(this).isUnlocked()){if(workspaceOpen)showAccess();return;}
+        super.onResume();
         if(ui!=null)ui.onResume();if(cursor!=null)cursor.resume();notifyInputMode();
     }
     @Override protected void onDestroy(){
