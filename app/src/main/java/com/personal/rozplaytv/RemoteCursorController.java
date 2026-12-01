@@ -295,18 +295,25 @@ final class RemoteCursorController {
     }
 
     private final class PointerDrawable extends Drawable {
-        private final Drawable arrow;
+        private final Drawable arrow,outline;
         PointerDrawable(float density) {
-            int id=root.getResources().getIdentifier("player_cursor","drawable",root.getContext().getPackageName());
-            arrow=root.getContext().getDrawable(id).mutate();
+            arrow=loadPointer("player_cursor");
+            outline=loadPointer("player_cursor_outline");
             // The Lucide pointer tip is at viewport (4,4); keep it on the click hotspot.
             arrow.setBounds(Math.round(-6*density),Math.round(-6*density),Math.round(30*density),Math.round(30*density));
+            outline.setBounds(arrow.getBounds());
+        }
+        private Drawable loadPointer(String name){
+            int id=root.getResources().getIdentifier(name,"drawable",root.getContext().getPackageName());
+            return root.getContext().getDrawable(id).mutate();
         }
         @Override public void draw(Canvas canvas) {
             if (paused || !state.visible()) return;
             int save = canvas.save();
             canvas.translate(state.x(), state.y());
-            arrow.setTint(state.pressed()?palette.accent:palette.ink);
+            outline.setTint(palette.light?palette.ink:palette.onAccent);
+            arrow.setTint(state.pressed()?(palette.light?palette.raised:palette.accent):(palette.light?palette.surface:palette.ink));
+            outline.draw(canvas);
             arrow.draw(canvas);
             canvas.restoreToCount(save);
         }

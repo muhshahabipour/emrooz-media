@@ -39,7 +39,7 @@ Set a public GitHub repository at build time with `--github-repo OWNER/REPO` or 
 
 - Increase `VERSION_NAME` and `VERSION_CODE` in the [build script](build_local.py).
 - Build a new public APK with the same signing key. Match the APK filename and release tag. For example, attach `Download-Rooz-0.5.11.apk` to the stable release tagged `v0.5.11`.
-- When Emrooz Media opens, it checks for the latest stable release. When it verifies a newer, compatible APK, it requires the update to continue. Users confirm installation through Android's installer. If GitHub is unreachable or no valid update is available, the app continues running.
+- Emrooz Media checks for the latest stable release when it opens, when it returns to the foreground, and periodically while it stays open. When it verifies a newer, compatible APK, it requires the update to continue. Users confirm installation through Android's installer. If GitHub is unreachable or no valid update is available, the app continues running.
 
 ## Tests and verification
 

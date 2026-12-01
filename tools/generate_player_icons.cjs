@@ -19,6 +19,7 @@ for(const [action,name]of Object.entries(names)){
  const paths=data[2].map(([tag,a])=>'    <path android:pathData="'+shape(tag,a)+'" android:fillColor="'+(filled?'#FFEFF2EA':'#00000000')+'" android:strokeColor="#FFEFF2EA" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />').join('\n');
  const xml='<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="29dp" android:height="29dp" android:viewportWidth="24" android:viewportHeight="24">\n'+paths+'\n</vector>\n';
  fs.writeFileSync(path.join(root,'app/src/main/res/drawable/player_'+action+'.xml'),xml);
+ if(action==='cursor')fs.writeFileSync(path.join(root,'app/src/main/res/drawable/player_cursor_outline.xml'),xml.replace('android:strokeWidth="2"','android:strokeWidth="4.5"'));
 }
 fs.writeFileSync(path.join(assets,'player-icons.json'),JSON.stringify(manifest));
 console.log('Generated shared Lucide vectors for player, pointer, selection and notifications.');

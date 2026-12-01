@@ -29,7 +29,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private final LruCache<String,byte[]> images=new LruCache<String,byte[]>(12*1024*1024){@Override protected int sizeOf(String k,byte[] v){return v.length;}};
     private String fileRequest,downloadRequest,downloadRef;
-    private boolean authOpen,updateChecked;
+    private boolean authOpen,foreground;
+    private GithubUpdate updates;
     private AlertDialog activeDialog;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -83,7 +84,8 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException|IOException e){
             showWebViewError();
         }
-        if(!updateChecked){updateChecked=true;new GithubUpdate(this).check();}
+        if(updates==null)updates=new GithubUpdate(this);
+        if(foreground)updates.resume();
         immersive();
     }
     private void showWebViewError(){
@@ -318,12 +320,20 @@ public final class MainActivity extends Activity {
     }
     @SuppressWarnings("deprecation") private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
-    @Override protected void onPause(){if(cursor!=null)cursor.pause();if(ui!=null){ui.onPause();CookieManager.getInstance().flush();}super.onPause();}
+    @Override protected void onPause(){
+        foreground=false;
+        if(updates!=null)updates.pause();
+        if(cursor!=null)cursor.pause();
+        if(ui!=null){ui.onPause();CookieManager.getInstance().flush();}
+        super.onPause();
+    }
     @Override protected void onResume(){
-        super.onResume();
+        super.onResume();foreground=true;
+        if(updates!=null)updates.resume();
         if(ui!=null)ui.onResume();if(cursor!=null)cursor.resume();notifyInputMode();
     }
     @Override protected void onDestroy(){
+        if(updates!=null)updates.close();
         work.shutdownNow();if(repository!=null)repository.clear();images.evictAll();releaseWebView();super.onDestroy();
     }
 }

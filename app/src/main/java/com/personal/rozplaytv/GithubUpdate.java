@@ -7,6 +7,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -27,24 +29,54 @@ import javax.net.ssl.HttpsURLConnection;
 
 @SuppressWarnings("deprecation")
 final class GithubUpdate {
+    private static final long MIN_CHECK_INTERVAL=60000;
+    private static final long PERIODIC_DELAY=5*MIN_CHECK_INTERVAL;
     private static final int APK_FLAGS=Build.VERSION.SDK_INT>=28
         ?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
     private final MainActivity activity;
     private final PackageManager packages;
+    private final String repo;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable periodic=this::check;
+    private boolean foreground,closed,checking;
+    private long nextCheck;
+    private File verifiedApk;
+    private String verifiedVersion;
+    private AlertDialog prompt;
 
     GithubUpdate(MainActivity activity){
         this.activity=activity;
         packages=activity.getPackageManager();
+        repo=configuredRepo();
     }
 
-    void check(){
-        new Thread(this::checkInBackground,"Rooz update check").start();
+    void resume(){foreground=true;check();}
+    void pause(){foreground=false;handler.removeCallbacks(periodic);}
+    void close(){
+        pause();closed=true;
+        if(prompt!=null)prompt.dismiss();
+    }
+
+    private void check(){
+        handler.removeCallbacks(periodic);
+        if(closed||!foreground||repo==null||checking)return;
+        if(verifiedApk!=null){requireInstall();return;}
+        long remaining=nextCheck-SystemClock.elapsedRealtime();
+        if(remaining>0){handler.postDelayed(periodic,remaining);return;}
+        checking=true;
+        nextCheck=SystemClock.elapsedRealtime()+MIN_CHECK_INTERVAL;
+        new Thread(this::checkInBackground,"Emrooz update check").start();
+    }
+
+    private String configuredRepo(){
+        try(InputStream config=activity.getAssets().open("github-update-repository.txt")){
+            String value=readText(config,256).trim();
+            return value.matches("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")&&!value.endsWith("/.")&&!value.endsWith("/..")?value:null;
+        }catch(IOException unavailable){return null;}
     }
 
     private void checkInBackground(){
-        try(InputStream config=activity.getAssets().open("github-update-repository.txt")){
-            String repo=readText(config,256).trim();
-            if(!repo.matches("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")||repo.endsWith("/.")||repo.endsWith("/.."))return;
+        try{
             PackageInfo installed=packages.getPackageInfo(activity.getPackageName(),APK_FLAGS);
             HttpsURLConnection request=open(new URL("https://api.github.com/repos/"+repo+"/releases/latest"),"application/vnd.github+json");
             GithubRelease release;
@@ -56,11 +88,18 @@ final class GithubUpdate {
             }finally{request.disconnect();}
             if(release==null)return;
             File apk=stage(release,installed);
-            activity.runOnUiThread(()->requireInstall(apk,release.version));
-        }catch(java.io.FileNotFoundException noConfig){
-            // Local builds can run without a configured release repository.
+            handler.post(()->{
+                if(closed)return;
+                verifiedApk=apk;verifiedVersion=release.version;
+                if(foreground)requireInstall();
+            });
         }catch(Exception checkFailed){
             Log.w("RoozUpdate","Could not verify a GitHub update",checkFailed);
+        }finally{
+            handler.post(()->{
+                checking=false;
+                if(!closed&&foreground&&verifiedApk==null)handler.postDelayed(periodic,PERIODIC_DELAY);
+            });
         }
     }
 
@@ -162,17 +201,18 @@ final class GithubUpdate {
         }
     }
 
-    private void requireInstall(File apk,String version){
-        if(activity.isFinishing()||activity.isDestroyed())return;
+    private void requireInstall(){
+        if(prompt!=null||activity.isFinishing()||activity.isDestroyed())return;
         AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
             .setTitle("به‌روزرسانی لازم است")
-            .setMessage("نسخهٔ "+version+" از GitHub دریافت و بررسی شد. برای ادامه آن را نصب کن.")
+            .setMessage("نسخهٔ "+verifiedVersion+" از GitHub دریافت و بررسی شد. برای ادامه آن را نصب کن.")
             .setPositiveButton("نصب نسخهٔ جدید",null)
             .setNegativeButton("خروج",(d,w)->activity.finish())
             .setCancelable(false).create();
+        prompt=dialog;
         RoozApplication.secure(dialog.getWindow());
         dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->install(apk,dialog));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->install(verifiedApk,dialog));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
     }
 
