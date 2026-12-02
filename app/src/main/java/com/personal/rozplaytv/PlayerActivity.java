@@ -7,12 +7,15 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import org.json.*;
+import java.util.Collections;
 
 /** Isolated licensed site player, with native remote controls. Never receives RoozNative. */
 public final class PlayerActivity extends Activity {
     private WebView web;private FrameLayout root;private PlayerChrome controls;private Dialog menuDialog;private RemoteCursorController remoteCursor;
     private final Handler handler=new Handler(Looper.getMainLooper());private boolean dead,paused,statusPending,nativeControls;private int generation,statusRequest;
-    private String pageError;
+    private String pageError,mediaUrl;
+    private EpisodePlaylist.Playback episodePlayback;
+    private boolean switchingEpisode;
     private RoozPalette palette;
     private final PlayerBufferState buffer=new PlayerBufferState();
     private boolean bufferStalled;
@@ -22,7 +25,7 @@ public final class PlayerActivity extends Activity {
     private final Runnable hide=this::hideControls;
     private final Runnable tick=()->pollStatus();
     private void pollStatus(){
-        if(dead||paused||web==null||statusPending||pageError!=null)return;
+        if(dead||paused||web==null||statusPending||pageError!=null||switchingEpisode)return;
         statusPending=true;final int request=++statusRequest,epoch=generation;
         Runnable timeout=()->{if(!dead&&epoch==generation&&request==statusRequest&&statusPending){statusPending=false;statusRequest++;controls.capabilities(false,null);controls.message("پلیر پاسخ نداد؛ تازه‌سازی را امتحان کن.");scheduleStatus(1500);}};
         handler.postDelayed(timeout,6000);
@@ -73,7 +76,9 @@ public final class PlayerActivity extends Activity {
             }
         };
         root.setBackgroundColor(Color.BLACK);setContentView(root);
-        String url;try{url=SitePolicy.mediaPage(getIntent().getStringExtra("url"));}catch(Exception e){finish();return;}
+        episodePlayback=RoozApplication.session(this).playback(getIntent().getStringExtra("episodePlayback"));
+        try{mediaUrl=SitePolicy.mediaPage(episodePlayback==null?getIntent().getStringExtra("url"):episodePlayback.current.optString("url"));}
+        catch(IllegalArgumentException e){finish();return;}
         try{java.io.InputStream in=getAssets().open("player-controls.js");try{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);controlScript=out.toString("UTF-8");}finally{in.close();}}catch(Exception e){Toast.makeText(this,"کنترل‌های پخش بارگذاری نشد.",Toast.LENGTH_LONG).show();finish();return;}
         try{web=new WebView(this);}catch(RuntimeException e){closeWithPlayerError();return;}
         web.setFocusable(true);web.setBackgroundColor(Color.BLACK);root.addView(web,new FrameLayout.LayoutParams(-1,-1));
@@ -87,8 +92,12 @@ public final class PlayerActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,String u){return !playerRoute(u);}
             @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(dead||isFinishing())return;resetPlayer();scheduleStatus(300);}
+            @Override public void onPageCommitVisible(WebView v,String u){
+                if(switchingEpisode&&u.equals(v.getUrl())){switchingEpisode=false;scheduleStatus(0);}
+            }
             @Override public void onPageFinished(WebView v,String u){
-                if(dead||isFinishing())return;
+                if(dead||isFinishing()||switchingEpisode&&!mediaUrl.equals(u))return;
+                switchingEpisode=false;
                 // Preserve the licensed server player. No remote page data enters the application bridge.
                 v.evaluateJavascript("(function(){var s=document.createElement('style');s.textContent='html,body{margin:0!important;background:#000!important;overflow:hidden!important} .jwplayer{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;z-index:2147483000!important}';(document.head||document.documentElement).appendChild(s)})()",null);
                 scheduleStatus(0);
@@ -106,12 +115,14 @@ public final class PlayerActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onShowCustomView(View view,CustomViewCallback callback){if(custom!=null){callback.onCustomViewHidden();return;}custom=view;view.setFocusable(false);if(view instanceof ViewGroup)((ViewGroup)view).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);customCallback=callback;root.addView(view,new FrameLayout.LayoutParams(-1,-1));controls.bringToFront();controls.focusPlay();}
-            @Override public void onHideCustomView(){if(custom!=null){root.removeView(custom);custom=null;customCallback.onCustomViewHidden();customCallback=null;}}
+            @Override public void onHideCustomView(){hideCustomView();}
         });
         controls=new PlayerChrome(this,getIntent().getStringExtra("title"),getIntent().getStringExtra("subtitle"),palette,new PlayerChrome.Actions(){
             public void command(String action){startup.navigated();switch(action){
                 case "cursor":if(remoteCursor!=null)remoteCursor.toggle();break;
                 case "settings":settingsMenu();break;
+                case "previous_episode":moveEpisode(false);break;
+                case "next_episode":moveEpisode(true);break;
                 case "back":finish();break;case "rewind":PlayerActivity.this.seek(-10);break;case "forward":PlayerActivity.this.seek(10);break;
                 case "play":PlayerActivity.this.command(request("toggle"));break;
                 case "captions":menu("زیرنویس","captions");break;
@@ -124,18 +135,58 @@ public final class PlayerActivity extends Activity {
             public void touched(){showControls();}
         });
         root.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));controls.focusPlay();
+        updateEpisodeControls();
         remoteCursor=new RemoteCursorController(this,root,new RemoteCursorController.Listener(){
             public void changed(boolean enabled){showControls();}
             public void interacted(){if(!pointer.captured())showControls();}
         });
-        web.loadUrl(url);handler.postDelayed(tick,1500);showControls();immersive();
+        loadPlaybackPage();handler.postDelayed(tick,1500);showControls();immersive();
     }
+    private void hideCustomView(){
+        if(custom==null)return;
+        root.removeView(custom);
+        custom=null;
+        WebChromeClient.CustomViewCallback callback=customCallback;
+        customCallback=null;
+        callback.onCustomViewHidden();
+    }
+
+    private void updateEpisodeControls(){
+        if(episodePlayback==null)return;
+        JSONObject current=episodePlayback.current;
+        controls.setSource(PlayerPresentation.title(current),PlayerPresentation.episodeSubtitle(current));
+        controls.episodes(episodePlayback.playlist.neighbor(current,false)!=null,episodePlayback.playlist.neighbor(current,true)!=null);
+    }
+
+    private void loadPlaybackPage(){
+        if(episodePlayback==null){web.loadUrl(mediaUrl);return;}
+        switchingEpisode=true;
+        web.loadUrl(mediaUrl,Collections.singletonMap("Referer",episodePlayback.pageUrl));
+    }
+
+    private void moveEpisode(boolean next){
+        if(episodePlayback==null||web==null||dead||paused||isFinishing())return;
+        if(switchingEpisode&&pageError==null)return;
+        JSONObject source=episodePlayback.playlist.neighbor(episodePlayback.current,next);
+        if(source==null)return;
+        mediaUrl=source.optString("url");
+        episodePlayback.current=source;
+        hideCustomView();
+        web.stopLoading();
+        buffer.resetRetry();
+        resetPlayer();
+        updateEpisodeControls();
+        loadPlaybackPage();
+        showControls();
+    }
+
     private void closeWithPlayerError(){
         Toast.makeText(this,"پلیر باز نشد. اگر مشکل تکرار شد، Android System WebView را به‌روز کن.",Toast.LENGTH_LONG).show();
         finish();
     }
     private void showPageError(String message){
         if(dead||isFinishing())return;
+        switchingEpisode=false;
         pageError=message;nativeControls=false;statusRequest++;statusPending=false;
         available=new JSONObject();
         controls.capabilities(false,null);
@@ -178,13 +229,13 @@ public final class PlayerActivity extends Activity {
     private String errorMessage(String code){
         switch(code){case "not-ready":return "پلیر هنوز آماده نیست؛ کمی صبر کن یا تازه‌سازی کن.";case "player-error":return "پخش خطا دارد؛ اتصال یا نشست حساب را بررسی کن.";case "media-network":return "دریافت ویدیو قطع شد. اتصال را بررسی کن و دوباره تلاش کن.";case "media-format":return "این ویدیو باز نشد. اگر نسخهٔ دیگری موجود است، آن را امتحان کن.";case "unavailable":return "این گزینه برای این پخش در دسترس نیست.";case "invalid-selection":return "گزینه تغییر کرده؛ فهرست را دوباره باز کن.";default:return "فرمان پخش اجرا نشد؛ دوباره امتحان کن یا تازه‌سازی کن.";}
     }
-    private void command(JSONObject request){String action=request.optString("action");
+    private void command(JSONObject request){if(switchingEpisode)return;String action=request.optString("action");
         if(bufferStalled&&("play".equals(action)||"toggle".equals(action))){reloadPlayer();return;}
         if("play".equals(action)||"pause".equals(action)||"toggle".equals(action))startup.playbackCommand();
         execute(request,result->{if(!result.optBoolean("ok")){String message=errorMessage(result.optString("code"));controls.message(message);Toast.makeText(this,message,Toast.LENGTH_SHORT).show();showControls();}scheduleStatus(250);});
     }
     private void reloadPlayer(){buffer.resetRetry();refreshPlayer();}
-    private void refreshPlayer(){if(web==null)return;resetPlayer();web.reload();showControls();scheduleStatus(500);}
+    private void refreshPlayer(){if(web==null)return;resetPlayer();if(episodePlayback==null)web.reload();else loadPlaybackPage();showControls();scheduleStatus(500);}
     private void seek(int seconds){command(with(request("seekBy"),"seconds",seconds));}
     private void menu(String title,String kind){
         handler.removeCallbacks(hide);
@@ -258,6 +309,11 @@ public final class PlayerActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(remoteCursor!=null&&remoteCursor.handle(e))return true;
         if(menuDialog!=null&&menuDialog.isShowing())return super.dispatchKeyEvent(e);
+        int mediaKey=e.getKeyCode();
+        if(episodePlayback!=null&&(mediaKey==KeyEvent.KEYCODE_MEDIA_NEXT||mediaKey==KeyEvent.KEYCODE_MEDIA_PREVIOUS)){
+            if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)moveEpisode(mediaKey==KeyEvent.KEYCODE_MEDIA_NEXT);
+            return true;
+        }
         if(!nativeControls&&web!=null&&web.hasFocus())return super.dispatchKeyEvent(e);
         int k=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN,up=e.getAction()==KeyEvent.ACTION_UP;
         if(k==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE||k==KeyEvent.KEYCODE_MEDIA_PLAY||k==KeyEvent.KEYCODE_MEDIA_PAUSE||k==KeyEvent.KEYCODE_MEDIA_REWIND||k==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD){

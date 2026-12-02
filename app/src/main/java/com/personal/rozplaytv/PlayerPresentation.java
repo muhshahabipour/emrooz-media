@@ -7,6 +7,16 @@ final class PlayerPresentation {
         String title=source.optString("title",source.optString("label","پخش")).trim();
         return title.replaceFirst("\\s+(?:سریال|فیلم سینمایی|فیلم)$","").trim();
     }
+    static String episodeSubtitle(JSONObject source){
+        String details=subtitle(source);
+        String label=source.optString("label").trim();
+        if(label.contains("قسمت")&&details.startsWith(label)){
+            details=details.substring(label.length()).replaceFirst("^ · ","");
+        }
+        String episode="فصل "+source.optString("season")+" · قسمت "+source.optString("episode");
+        return details.isEmpty()?episode:episode+" · "+details;
+    }
+
     static String subtitle(JSONObject source){
         String label=source.optString("label").trim(),quality=source.optString("quality").trim(),language=source.optString("language").trim();
         quality=quality.replaceFirst("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b.*$","").replaceFirst("\\b\\d+(?:\\.\\d+)?\\s*(?:GiB|MiB|GB|MB)\\b.*$","");

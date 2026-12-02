@@ -11,7 +11,15 @@ public final class SiteRepository {
     public static final class LoginRequired extends IOException{private static final long serialVersionUID=1L;LoginRequired(){super("برای دریافت اطلاعات حساب وارد شو.");}}
     private final SiteTransport transport;
     private final Map<String,JSONObject> forms=new ConcurrentHashMap<>();
-    private final Map<String,JSONObject> sources=new ConcurrentHashMap<>();
+    private final Map<String,Source> sources=new ConcurrentHashMap<>();
+    private static final class Source {
+        final JSONObject data;
+        final EpisodePlaylist playlist;
+        final String pageUrl;
+        Source(JSONObject data,EpisodePlaylist playlist,String pageUrl){
+            this.data=data;this.playlist=playlist;this.pageUrl=pageUrl;
+        }
+    }
     private final Map<String,SiteTransport.Upload> uploads=new ConcurrentHashMap<>();
     public SiteRepository(SiteTransport transport){this.transport=transport;}
     public JSONObject page(String url)throws Exception{return consume(transport.get(SitePolicy.siteUrl(url)));}
@@ -58,7 +66,17 @@ public final class SiteRepository {
         }
     }
     public JSONObject source(String ref)throws IOException{
-        JSONObject s=sources.get(ref);if(s==null)throw new IOException("نسخهٔ انتخابی منقضی شده؛ جزئیات اثر را دوباره باز کن.");return s;
+        return findSource(ref).data;
+    }
+    EpisodePlaylist.Playback episodePlayback(String ref)throws IOException{
+        Source source=findSource(ref);
+        if(!source.playlist.contains(source.data))return null;
+        return new EpisodePlaylist.Playback(source.playlist,source.data,source.pageUrl);
+    }
+    private Source findSource(String ref)throws IOException{
+        Source source=sources.get(ref);
+        if(source==null)throw new IOException("نسخهٔ انتخابی منقضی شده؛ جزئیات اثر را دوباره باز کن.");
+        return source;
     }
     public boolean fileField(String formId,String name){
         JSONObject form=forms.get(formId);if(form==null)return false;JSONArray fields=form.optJSONArray("fields");
@@ -75,9 +93,14 @@ public final class SiteRepository {
             JSONObject form=f.getJSONObject(i);String ref=UUID.randomUUID().toString();
             forms.put(ref,new JSONObject(form.toString()));form.put("id",ref);form.remove("hidden");
         }
+        EpisodePlaylist episodes=new EpisodePlaylist();
+        JSONObject detail=data.optJSONObject("detail");
+        boolean series=detail!=null&&"series".equals(detail.optString("kind"));
         JSONArray s=data.optJSONArray("sources");if(s!=null)for(int i=0;i<s.length();i++){
-            JSONObject source=s.getJSONObject(i);JSONObject detail=data.optJSONObject("detail");if(detail!=null)source.put("title",detail.optString("title"));String ref=UUID.randomUUID().toString();
-            sources.put(ref,new JSONObject(source.toString()));source.remove("url");source.put("ref",ref);
+            JSONObject source=s.getJSONObject(i);if(detail!=null)source.put("title",detail.optString("title"));String ref=UUID.randomUUID().toString();
+            JSONObject nativeSource=new JSONObject(source.toString());
+            if(series)episodes.add(nativeSource);
+            sources.put(ref,new Source(nativeSource,episodes,response.url));source.remove("url");source.put("ref",ref);
         }
         return data;
     }

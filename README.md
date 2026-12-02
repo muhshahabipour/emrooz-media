@@ -1,11 +1,11 @@
 # Emrooz Media for Android TV
 
-Emrooz Media is a Persian-language app for browsing, searching, streaming, and downloading movies and TV shows from the Download Rooz service using a TV remote. The current source version is `0.5.10` and supports **Android TV and Android TV boxes running Android 8.0 or later**.
+Emrooz Media is a Persian-language app for browsing, searching, streaming, and downloading movies and TV shows from the Download Rooz service using a TV remote. The current source version is `0.5.11` and supports **Android TV and Android TV boxes running Android 8.0 or later**.
 
 ## Features
 
 - Browse the catalog, use advanced search, view movie details, and select TV seasons and episodes.
-- Control streaming with a TV remote. Choose video quality, audio tracks, and subtitles when the service provides them.
+- Control streaming with a TV remote. Choose video quality, audio tracks, and subtitles when the service provides them. Move between available series episodes from the player.
 - Manage favorites, your watchlist, and watched titles with your Download Rooz account.
 - Save files to `Downloads/ROOZ TV` and monitor or cancel downloads in the app.
 - Install on any compatible TV and receive required updates through GitHub Releases.
@@ -29,7 +29,7 @@ python3 build_local.py \
   --github-repo muhshahabipour/emrooz-media
 ```
 
-The public APK is written to `build/Download-Rooz-0.5.10.apk`. For private distribution, build an enrollment APK with `--enrollment`, then build a private APK with `--allowed-device` and the displayed device code. Publish the public APK for the shared update channel.
+The public APK is written to `build/Download-Rooz-0.5.11.apk`. For private distribution, build an enrollment APK with `--enrollment`, then build a private APK with `--allowed-device` and the displayed device code. Publish the public APK for the shared update channel.
 
 The build script prompts for the keystore password. For automated builds, set `ROOZ_KEYSTORE_PASSWORD` and, if the key has a different password, `ROOZ_KEY_PASSWORD`. If your environment has only a JRE, pass `--ecj /path/to/ecj.jar` to the build and verification scripts.
 
@@ -38,7 +38,7 @@ The build script prompts for the keystore password. For automated builds, set `R
 Set a public GitHub repository at build time with `--github-repo OWNER/REPO` or `ROOZ_GITHUB_REPO`. Everyone installing the public APK uses the same update source.
 
 - Increase `VERSION_NAME` and `VERSION_CODE` in the [build script](build_local.py).
-- Build a new public APK with the same signing key. Match the APK filename and release tag. For example, attach `Download-Rooz-0.5.11.apk` to the stable release tagged `v0.5.11`.
+- Build a new public APK with the same signing key. Match the APK filename and release tag. For example, attach `Download-Rooz-0.5.12.apk` to the stable release tagged `v0.5.12`.
 - Emrooz Media checks for the latest stable release when it opens, when it returns to the foreground, and periodically while it stays open. When it verifies a newer, compatible APK, it requires the update to continue. Users confirm installation through Android's installer. If GitHub is unreachable or no valid update is available, the app continues running.
 
 ## Tests and verification

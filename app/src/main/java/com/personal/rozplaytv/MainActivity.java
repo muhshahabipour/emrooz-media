@@ -171,12 +171,17 @@ public final class MainActivity extends Activity {
                 case "vote": data=repository.vote(req.optString("idValue",req.optString("itemId")),req.optString("vote"),req.optString("pageUrl"));break;
                 case "submit": data=repository.submit(req.optString("formId"),req.optJSONObject("values")==null?new JSONObject():req.getJSONObject("values"));break;
                 case "play":{
-                    JSONObject source=repository.source(req.optString("ref"));String url=SitePolicy.mediaPage(source.getString("url"));
+                    String ref=req.optString("ref");
+                    JSONObject source=repository.source(ref);
+                    String url=SitePolicy.mediaPage(source.getString("url"));
+                    EpisodePlaylist.Playback playback=repository.episodePlayback(ref);
                     JSONObject opened=new JSONObject().put("opened",true);
                     runOnUiThread(()->{
                         if(ui==null||isFinishing()||isDestroyed())return;
                         Intent intent=new Intent(this,PlayerActivity.class).putExtra("url",url)
                             .putExtra("title",PlayerPresentation.title(source)).putExtra("subtitle",PlayerPresentation.subtitle(source));
+                        if(playback!=null)intent.putExtra("episodePlayback",playback.id);
+                        RoozApplication.session(this).preparePlayback(playback);
                         try{startActivityForResult(intent,PLAYER);success(id,opened);}
                         catch(RuntimeException e){failure(id,"صفحهٔ پخش باز نشد. دوباره تلاش کن.",false);}
                     });

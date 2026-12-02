@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),assets=path.join(root,'app/src/main/assets');
 const icons=require(path.join(assets,'lucide.min.js')).icons;
-const names={back:'ArrowLeft',rewind:'RotateCcw',forward:'RotateCw',play:'Play',pause:'Pause',captions:'Captions',settings:'Settings',cursor:'MousePointer2',check:'Check',download:'Download'};
+const names={back:'ArrowLeft',rewind:'RotateCcw',forward:'RotateCw',play:'Play',pause:'Pause',captions:'Captions',settings:'Settings',previous_episode:'SkipBack',next_episode:'SkipForward',cursor:'MousePointer2',check:'Check',download:'Download'};
 function shape(tag,a){
  if(tag==='path')return a.d;
  if(tag==='line')return `M${a.x1},${a.y1} L${a.x2},${a.y2}`;

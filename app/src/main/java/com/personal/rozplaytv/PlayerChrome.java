@@ -17,6 +17,8 @@ final class PlayerChrome extends LinearLayout {
     private final RoozPalette palette;
     private final float scale;private final Typeface font;private final Actions actions;
     private final SeekBar timeline;private final TextView elapsed,remaining,state;private final PlayerButton play;
+    private final TextView name,subtitle;
+    private boolean previousEpisode,nextEpisode;
     private double duration;private boolean dragging;private long lastSeek;
     private final HashMap<String,PlayerButton> buttons=new HashMap<>();
     PlayerChrome(Context context,String title,String label,RoozPalette colors,Actions listener){
@@ -26,8 +28,9 @@ final class PlayerChrome extends LinearLayout {
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(palette.surface&0xffffff)|0xc0000000,palette.surface}));
         LinearLayout header=row();state=text("در حال اتصال…",12,palette.accent);state.setMaxLines(2);header.addView(state,new LinearLayout.LayoutParams(u(270),-2));
         LinearLayout titles=new LinearLayout(context);titles.setOrientation(VERTICAL);titles.setGravity(Gravity.RIGHT);
-        TextView name=text(title==null?"":title,30,palette.ink);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);titles.addView(name,new LinearLayout.LayoutParams(-1,u(41)));
-        if(label!=null&&!label.isEmpty()){TextView sub=text(label,16,palette.muted);sub.setGravity(Gravity.RIGHT);sub.setIncludeFontPadding(false);sub.setPadding(0,u(7),0,0);sub.setSingleLine(true);sub.setEllipsize(TextUtils.TruncateAt.END);titles.addView(sub,new LinearLayout.LayoutParams(-1,u(29)));}
+        name=text("",30,palette.ink);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);titles.addView(name,new LinearLayout.LayoutParams(-1,u(41)));
+        subtitle=text("",16,palette.muted);subtitle.setGravity(Gravity.RIGHT);subtitle.setIncludeFontPadding(false);subtitle.setPadding(0,u(7),0,0);subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);titles.addView(subtitle,new LinearLayout.LayoutParams(-1,u(29)));
+        setSource(title,label);
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));addView(header);
         LinearLayout timeRow=row();timeRow.setPadding(0,u(18),0,u(3));
         elapsed=text("--:--",14,palette.ink);elapsed.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));elapsed.setTextDirection(View.TEXT_DIRECTION_LTR);elapsed.setGravity(Gravity.CENTER);timeRow.addView(elapsed,new LinearLayout.LayoutParams(u(76),u(44)));
@@ -57,7 +60,30 @@ final class PlayerChrome extends LinearLayout {
         LinearLayout transport=row();transport.setGravity(Gravity.CENTER);addControl(transport,"rewind","۱۰ ثانیه عقب",false);
         play=addControl(transport,"play","پخش / مکث",true);addControl(transport,"forward","۱۰ ثانیه جلو",false);footer.addView(transport,new LinearLayout.LayoutParams(0,u(128),1));
         LinearLayout right=row();right.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);addControl(right,"captions","زیرنویس",false);addControl(right,"settings","تنظیمات",false);footer.addView(right,new LinearLayout.LayoutParams(u(310),u(128)));
+        addControl(left,"previous_episode","قسمت قبلی",false).setVisibility(GONE);
+        addControl(left,"next_episode","قسمت بعدی",false).setVisibility(GONE);
         addView(footer);capabilities(false,null);focusPlay();
+    }
+    void setSource(String title,String label){
+        name.setText(title==null?"":title);
+        subtitle.setText(label);
+        subtitle.setVisibility(label==null||label.isEmpty()?GONE:VISIBLE);
+    }
+    void episodes(boolean previous,boolean next){
+        previousEpisode=previous;
+        nextEpisode=next;
+        buttons.get("previous_episode").setVisibility(previous?VISIBLE:GONE);
+        buttons.get("next_episode").setVisibility(next?VISIBLE:GONE);
+        PlayerButton back=buttons.get("back");
+        ViewGroup.LayoutParams size=back.getLayoutParams();
+        size.width=u(previous&&next?94:144);
+        back.setLayoutParams(size);
+        duration=0;dragging=false;lastSeek=0;
+        timeline.setProgress(0);
+        elapsed.setText("--:--");remaining.setText("--:--");
+        play.art.pause=false;play.art.invalidateSelf();
+        play.setContentDescription("پخش");
+        capabilities(false,null);
     }
     private void performSeek(int progress){if(duration>0&&Double.isFinite(duration)){lastSeek=SystemClock.uptimeMillis();actions.seek(duration*progress/10000d);}}
     void update(double position,double total,String actualState){
@@ -76,7 +102,9 @@ final class PlayerChrome extends LinearLayout {
         View previousFocus=findFocus();
         for(String action:buttons.keySet()){
             String capability=action.equals("rewind")||action.equals("forward")?"seek":action;
-            boolean enabled=action.equals("back")||action.equals("settings")||ready&&caps!=null&&caps.optBoolean(capability,false);
+            boolean enabled=action.equals("back")||action.equals("settings")
+                ||action.equals("previous_episode")&&previousEpisode||action.equals("next_episode")&&nextEpisode
+                ||ready&&caps!=null&&caps.optBoolean(capability,false);
             PlayerButton button=buttons.get(action);button.setEnabled(enabled);button.setFocusable(enabled);button.setAlpha(enabled?1f:.35f);button.setPointerIcon(PointerIcon.getSystemIcon(getContext(),enabled?PointerIcon.TYPE_HAND:PointerIcon.TYPE_ARROW));
         }
         boolean seek=ready&&caps!=null&&caps.optBoolean("seek",false);timeline.setEnabled(seek);timeline.setFocusable(seek);timeline.setAlpha(seek?1f:.35f);
@@ -91,7 +119,7 @@ final class PlayerChrome extends LinearLayout {
     void invoke(String action){actions.command(action);}
     private void wireFocus(boolean seek){
         java.util.ArrayList<PlayerButton> enabled=new java.util.ArrayList<>();
-        for(String action:new String[]{"back","rewind","play","forward","captions","settings"}){PlayerButton button=buttons.get(action);if(button!=null&&button.isEnabled())enabled.add(button);}
+        for(String action:new String[]{"back","previous_episode","next_episode","rewind","play","forward","captions","settings"}){PlayerButton button=buttons.get(action);if(button!=null&&button.isEnabled())enabled.add(button);}
         for(int i=0;i<enabled.size();i++){
             PlayerButton button=enabled.get(i);button.setNextFocusLeftId(enabled.get(Math.max(0,i-1)).getId());button.setNextFocusRightId(enabled.get(Math.min(enabled.size()-1,i+1)).getId());
             button.setNextFocusUpId(seek?timeline.getId():button.getId());button.setNextFocusDownId(button.getId());button.setNextFocusForwardId(enabled.get(Math.min(enabled.size()-1,i+1)).getId());
@@ -106,7 +134,8 @@ final class PlayerChrome extends LinearLayout {
         button.setOnFocusChangeListener((v,focused)->{if(focused)actions.touched();});
         button.setOnHoverListener((v,event)->{if(event.getActionMasked()!=MotionEvent.ACTION_HOVER_EXIT)actions.touched();return false;});
         button.setOnClickListener(v->{actions.touched();actions.command(action);});
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(u(primary?124:transport?82:action.equals("back")?144:150),u(primary?124:transport?82:52));lp.setMargins(transport?u(12):0,0,transport?u(12):action.equals("captions")?u(6):0,0);row.addView(button,lp);buttons.put(action,button);return button;
+        int width=action.endsWith("_episode")?106:action.equals("back")?144:150;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(u(primary?124:transport?82:width),u(primary?124:transport?82:52));lp.setMargins(transport?u(12):0,0,transport?u(12):action.equals("captions")?u(6):0,0);row.addView(button,lp);buttons.put(action,button);return button;
     }
     /** Standard Android widgets own content rendering; the parent owns focus and clicks. */
     private final class PlayerButton extends FrameLayout {
@@ -117,10 +146,10 @@ final class PlayerChrome extends LinearLayout {
             LayoutInflater.from(context).inflate(layout,this,true);
             ImageView image=(ImageView)findViewById(context.getResources().getIdentifier("player_button_icon","id",context.getPackageName()));
             TextView caption=(TextView)findViewById(context.getResources().getIdentifier("player_button_label","id",context.getPackageName()));
-            int size=u(primary?44:transport?39:29);
+            int size=u(primary?44:transport?39:action.endsWith("_episode")?20:29);
             image.setLayoutParams(new LinearLayout.LayoutParams(size,size));
             art=new Icon(context,action,primary?palette.onAccent:palette.ink);image.setImageDrawable(art);
-            caption.setTypeface(font);caption.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(16));caption.setTextColor(palette.ink);caption.setText(label);
+            caption.setTypeface(font);caption.setTextSize(TypedValue.COMPLEX_UNIT_PX,u(action.endsWith("_episode")?13:16));caption.setTextColor(palette.ink);caption.setText(label);
             LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)caption.getLayoutParams();params.leftMargin=u(9);caption.setLayoutParams(params);
             caption.setVisibility(transport?View.GONE:View.VISIBLE);
         }
