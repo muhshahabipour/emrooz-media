@@ -1,6 +1,6 @@
 # Emrooz Media for Android TV
 
-Emrooz Media is a Persian-language app for browsing, searching, streaming, and downloading movies and TV shows from the Download Rooz service using a TV remote. The current source version is `0.5.20` and supports **Android TV and Android TV boxes running Android 8.0 or later**.
+Emrooz Media is a Persian-language app for browsing, searching, streaming, and downloading movies and TV shows from the Download Rooz service using a TV remote. The current source version is `0.5.21` and supports **Android TV and Android TV boxes running Android 8.0 or later**.
 
 ## Features
 
@@ -29,7 +29,7 @@ python3 build_local.py \
   --github-repo muhshahabipour/emrooz-media
 ```
 
-The public APK is written to `build/Download-Rooz-0.5.20.apk`. For private distribution, build an enrollment APK with `--enrollment`, then build a private APK with `--allowed-device` and the displayed device code. Publish the public APK for the shared update channel.
+The public APK is written to `build/Download-Rooz-0.5.21.apk`. For private distribution, build an enrollment APK with `--enrollment`, then build a private APK with `--allowed-device` and the displayed device code. Publish the public APK for the shared update channel.
 
 The build script prompts for the keystore password. For automated builds, set `ROOZ_KEYSTORE_PASSWORD` and, if the key has a different password, `ROOZ_KEY_PASSWORD`. If your environment has only a JRE, pass `--ecj /path/to/ecj.jar` to the build and verification scripts.
 

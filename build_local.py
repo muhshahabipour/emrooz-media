@@ -15,9 +15,9 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION_NAME = '0.5.20'
-ENROLLMENT_VERSION_CODE = '55'
-VERSION_CODE = '56'
+VERSION_NAME = '0.5.21'
+ENROLLMENT_VERSION_CODE = '57'
+VERSION_CODE = '58'
 
 def run(*args, env=None):
     subprocess.run([str(a) for a in args], check=True, cwd=ROOT, env=env)
