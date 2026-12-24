@@ -107,7 +107,7 @@ function mounted() {
       innerHTML:{get:()=>html,set:value=>{html=value;text='';}},textContent:{get:()=>text,set:value=>{text=value;html='';}}
     });
   }
-  const nodes={content:element(),status:element(),'primary-nav':element(),'session-actions':element(),'search-query':element()};
+  const nodes={content:element(),status:element(),'primary-nav':element(),'settings-nav':element(),'session-actions':element(),'search-query':element()};
   const doc={getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],addEventListener:(name,handler)=>{events[name]=handler;},activeElement:{dataset:{focus:'old-focus'}}};
   const win={document:doc,RoozNative:{request:message=>sent.push(JSON.parse(message))}};
   UI.mount(win);
@@ -662,12 +662,17 @@ test('home prioritizes real recent streams and search stays accessible from rail
  app.click({action:'menu',menu:'explore'});assert.match(app.nodes.content.innerHTML,/route-advanced/);
 });
 
-test('compact rail shows a label only beside the focused menu item',async t=>{
+test('rail keeps five primary destinations and moves tools to settings',async t=>{
  const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/'});
- const label=app.nodes['rail-label']={hidden:true,style:{},textContent:''};
- const item={dataset:{focus:'route-home'},closest(selector){return selector==='.sidebar button'||selector==='.sidebar'?this:null;},querySelector(){return {textContent:'خانه'};},getBoundingClientRect(){return {top:60,height:50};}};
- app.events.focusin({target:item});
- assert.equal(label.hidden,false);assert.equal(label.textContent,'خانه');assert.equal(label.style.top,'85px');
- app.events.focusout({target:item});assert.equal(label.hidden,true);
- app.events.focusin({target:{dataset:{focus:'movie'},closest(){return null;}}});assert.equal(label.hidden,true);
+ const rail=app.nodes['primary-nav'].innerHTML;
+ assert.equal((rail.match(/<button /g)||[]).length,5);
+ assert.doesNotMatch(rail,/menu-account|data-action="downloads"/);
+ assert.match(app.nodes['settings-nav'].innerHTML,/data-menu="settings"/);
+ app.click({action:'menu',menu:'settings',focus:'menu-settings'});
+ assert.match(app.nodes.content.innerHTML,/data-action="downloads"/);
+ assert.match(app.nodes.content.innerHTML,/data-action="input-mode"/);
+ assert.match(app.nodes.content.innerHTML,/data-action="theme"/);
+ app.click({action:'menu',menu:'account',focus:'menu-account'});
+ assert.equal(app.win.RoozApp.back(),true);
+ assert.match(app.nodes.content.innerHTML,/<h1>تنظیمات<\/h1>/);
 });

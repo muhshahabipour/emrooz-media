@@ -678,11 +678,37 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 
 /* TV home: larger art, explicit list membership and a compact icon-only rail. */
 :root{--rail-width:84px;--home-latest-poster-width:220px}
-.sidebar{width:var(--rail-width);min-width:var(--rail-width)}
-.sidebar button{position:relative;flex-direction:row;align-items:center;justify-content:center;min-height:53px}
-.sidebar button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-#rail-label{position:fixed;right:calc(var(--rail-width) + 10px);transform:translateY(-50%);z-index:20;pointer-events:none;border:1px solid var(--accent);border-radius:8px;background:var(--panel);color:var(--ink);padding:9px 16px;font-size:16px;line-height:1.55;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.24)}
-#rail-label[hidden]{display:none}
+.app-shell{padding-inline-start:var(--rail-width)}
+.sidebar{
+  position:fixed;inset:0 0 0 auto;width:var(--rail-width);min-width:0;
+  padding:18px 10px 12px;border-left:1px solid var(--line);background:var(--panel);
+  box-shadow:none;gap:18px;z-index:10;
+}
+.sidebar:focus-within{
+  width:238px;
+  box-shadow:-16px 0 36px rgba(0,0,0,.26);
+}
+.sidebar .brand{flex-direction:row;justify-content:flex-start;padding:4px 8px;gap:14px}
+.sidebar .brand img{width:40px;height:40px}
+.sidebar .brand span{font-size:15px}
+.sidebar nav{gap:7px}
+.sidebar button,.sidebar button.selected{
+  position:relative;flex-direction:row;align-items:center;justify-content:flex-start;
+  min-height:56px;padding:8px calc((var(--rail-width) - 48px)/2);
+  gap:15px;border:1px solid transparent;text-align:start;font-size:17px;white-space:nowrap;
+}
+.sidebar button svg{width:25px;height:25px}
+.sidebar button.selected{
+  border-inline-end:3px solid var(--accent);
+  background:var(--raised);color:var(--accent);
+}
+.sidebar button:focus{outline:2px solid var(--accent);outline-offset:-3px}
+.sidebar:not(:focus-within) button>span,.sidebar:not(:focus-within) .brand span{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;
+}
+.sidebar-bottom{padding:10px 0 0}
+[data-theme="light"] .sidebar button,[data-theme="light"] .sidebar-bottom button{font-size:17px}
+[data-theme="light"] .sidebar button.selected{border-inline-end:3px solid var(--accent);background:var(--raised)}
 .home-shelf .poster-grid{grid-auto-columns:calc((100% - 48px)/4)}
 .latest-actions button[aria-pressed="false"],.card-list-actions button[aria-pressed="false"],.watch-actions button[aria-pressed="false"]{background:var(--raised);border-color:var(--line);color:var(--muted)}
 .latest-actions button[aria-pressed="true"],.card-list-actions button[aria-pressed="true"],.watch-actions button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--action-ink)}

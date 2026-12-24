@@ -164,7 +164,7 @@
     let sourceOpen=Object.create(null),sourceSamples=Object.create(null),sourceSubtitleOpen=Object.create(null);
     const watchlistSelection={kind:'film',state:'watch'};
     let heroIndex=0,heroPage='';
-    let cursorEnabled=false;
+    let cursorEnabled=false, returnToSettings=false;
     let authOrigin=null,authAwaiting=false,authReturnTarget=null;
     const fileSelections = new Map();
     const queuePoller = createViewPoller(() => client.request('downloads', {}), data => {
@@ -201,9 +201,9 @@
       const route = routes[key]; return button(icon(route[2]) + '<span>' + e(route[0]) + '</span>', 'route', ' data-route="' + key + '" data-focus="route-' + key + '"', classes);
     }
     doc.getElementById('primary-nav').innerHTML = routeButton('home') +
-      button(icon('search') + '<span>جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') + ['films','series','lists'].map(key => routeButton(key)).join('') +
-      button(icon('user-round') + '<span>حساب و اشتراک</span>','menu',' data-menu="account" data-focus="menu-account"') +
-      button(icon('download') + '<span>دریافت‌ها</span>','downloads',' data-focus="downloads"');
+      button(icon('search') + '<span>جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') + ['films','series','lists'].map(key => routeButton(key)).join('');
+    const settingsNav=doc.getElementById('settings-nav');
+    if(settingsNav)settingsNav.innerHTML=button(icon('settings')+'<span>تنظیمات</span>','menu',' data-menu="settings" data-focus="menu-settings"');
     function setView(view){
       if(doc.documentElement)doc.documentElement.setAttribute('data-view',view);
       content.setAttribute('data-view',view);
@@ -211,17 +211,6 @@
     function isHomeUrl(url){try{return new URL(url,'https://app.local').pathname==='/';}catch(_){return false;}}
     function icons() {
       if(win.lucide&&win.lucide.createIcons)win.lucide.createIcons({attrs:{width:20,height:20,'stroke-width':1.7}});
-    }
-    function railHint(target) {
-      const hint=doc.getElementById('rail-label');
-      if(!hint)return;
-      const item=target&&typeof target.closest==='function'&&target.closest('.sidebar button');
-      if(!item||typeof item.getBoundingClientRect!=='function'){hint.hidden=true;return;}
-      const text=item.querySelector('span'), rect=item.getBoundingClientRect();
-      if(!text||!rect.height){hint.hidden=true;return;}
-      hint.textContent=text.textContent;
-      hint.style.top=Math.max(24,Math.min((win.innerHeight||720)-24,rect.top+rect.height/2))+'px';
-      hint.hidden=false;
     }
     function focusKey() { return doc.activeElement && doc.activeElement.dataset ? doc.activeElement.dataset.focus || '' : ''; }
     function focusTo(key) {
@@ -240,12 +229,12 @@
       if(doc.documentElement)doc.documentElement.setAttribute('data-theme',light?'light':'dark');
       const control=doc.getElementById('theme-mode');if(!control)return;
       control.innerHTML=icon(light?'moon':'sun')+'<span>'+(light?'تم تیره':'تم روشن')+'</span>';
-      control.setAttribute('aria-label','تم روشن');control.setAttribute('aria-pressed',String(light));icons();railHint(doc.activeElement);
+      control.setAttribute('aria-label','تم روشن');control.setAttribute('aria-pressed',String(light));icons();
     }
     function inputChanged(info){
       cursorEnabled=!!(info&&info.cursor);
       const control=doc.getElementById('input-mode');if(!control)return;
-      const enabled=!!(info&&info.cursor);control.innerHTML=icon('mouse-pointer-2')+'<span>'+(enabled?'نشانگر روشن':'نشانگر مجازی')+'</span>';control.setAttribute('aria-pressed',String(enabled));icons();railHint(doc.activeElement);
+      const enabled=!!(info&&info.cursor);control.innerHTML=icon('mouse-pointer-2')+'<span>'+(enabled?'نشانگر روشن':'نشانگر مجازی')+'</span>';control.setAttribute('aria-pressed',String(enabled));icons();
     }
     function showStatus(message, kind, retry, external, auth, owner) {
       statusOwner = owner || 'action'; retryAction = retry || null;
@@ -494,7 +483,7 @@
       }).join('')+'</div></section>';
     }
     function render(focus) {
-      ++viewGeneration;queuePoller.stop(); editing=null; localMenu='';const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
+      ++viewGeneration;queuePoller.stop(); editing=null; localMenu=''; returnToSettings=false;const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
       const hasDetail=!!detail.title,isWatchlist=!!(page.watchlist&&page.watchlist.available),sections=list(page.sections),hasHome=list(page.featured).length>0||sections.length>0;
       setView(hasHome&&!hasDetail&&!isWatchlist&&!catalogView?'home':hasDetail?'detail':'browse');
       const advanced=!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
@@ -535,13 +524,29 @@
       });
       doc.querySelectorAll('.sidebar [data-menu],.sidebar [data-action="downloads"]').forEach(el=>{
         const target=el.dataset.menu||el.dataset.action;
-        const same=target===localMenu||!localMenu&&target==='explore'&&!catalogView&&(searchView||explicitSearch(currentUrl));
+        const same=target===localMenu||(target==='settings'&&(localMenu==='account'||localMenu==='downloads'))||!localMenu&&target==='explore'&&!catalogView&&(searchView||explicitSearch(currentUrl));
         el.classList.toggle('selected',!!same);if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
       });
     }
-    function showMenu(name) {
+    function showMenu(name,focus) {
+      if(name==='account')returnToSettings=localMenu==='settings';
+      if(name==='settings')returnToSettings=false;
       authReturnTarget=null;
       ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin();loading=false;if(!localMenu){menuFocus=focusKey();menuScroll=content.scrollTop;}localMenu=name;clearStatus();setView('browse');
+      if(name==='settings'){
+        const tile=(glyph,label,action,attrs)=>button(icon(glyph)+'<span>'+label+'</span>',action,attrs,'menu-tile');
+        content.innerHTML='<header class="page-heading"><h1>تنظیمات</h1></header><div class="menu-grid">'
+          +tile('user-round','حساب و اشتراک','menu',' data-menu="account" data-focus="menu-account"')
+          +tile('download','دریافت‌ها','downloads',' data-focus="downloads"')
+          +tile('sun','تم روشن','theme',' id="theme-mode" data-focus="theme-mode" aria-pressed="false"')
+          +tile('mouse-pointer-2','نشانگر مجازی','input-mode',' id="input-mode" data-focus="input-mode" aria-pressed="false"')
+          +tile('chevron-down','پیمایش','read-page',' data-focus="read-page"')
+          +'</div>';
+        content.scrollTop=0;content.setAttribute('aria-busy','false');
+        applyTheme(Boolean(doc.documentElement&&doc.documentElement.getAttribute('data-theme')==='light'));
+        inputChanged({cursor:cursorEnabled});
+        icons();updateNav();focusTo(focus||'menu-account');return;
+      }
       const keys=name==='account'?['account','lists','updates','subscription','comments','support','email','password','invite','avatar']:['advanced','categories','top','awards','channels','directors','help','terms'];
       content.innerHTML='<header class="page-heading"><h1>'+ (name==='account'?'حساب و اشتراک':'کشف داستان بعدی')+'</h1></header><div class="menu-grid">'+keys.map(key=>routeButton(key,'menu-tile')).join('')+'</div>'+(name==='account'?'<div class="row section">'+(authState==='authenticated'?button('خروج از حساب','logout',' data-focus="menu-logout"','danger'):button('ورود به حساب','login',' data-focus="menu-login"'))+'</div>':'');
       content.scrollTop=0;icons();updateNav();focusTo(name==='explore'?'search-query':'route-'+keys[0]);
@@ -554,6 +559,7 @@
         (Number(job.total) > 0 ? '<progress aria-label="پیشرفت دریافت" max="' + e(Number(job.total)) + '" value="' + e(Math.max(0, Number(job.bytes) || 0)) + '"></progress>' : '') + '<span class="muted" dir="ltr">' + e(size(job.bytes)) + (Number(job.total) > 0 ? ' / ' + e(size(job.total)) : '') + '</span></article>').join('');
     }
     function showDownloads() {
+      returnToSettings=localMenu==='settings';
       ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin(); loading=false;
       if (!localMenu) {menuFocus=focusKey();menuScroll=content.scrollTop;} localMenu='downloads'; clearStatus();setView('browse');
       content.innerHTML='<header class="page-heading"><h1>دریافت‌ها</h1></header><div class="row queue-actions">' + button('تازه‌سازی','refresh-downloads',' data-focus="refresh-downloads"') + button('لغو دریافت‌های فعال','cancel-downloads',' data-focus="cancel-downloads"','danger') + '</div><div id="download-results" aria-busy="true">'+downloadSkeleton()+'</div>';
@@ -612,6 +618,7 @@
     function back() {
       if(editing){editing.removeAttribute('data-editing');editing=null;return true;}
       if(loading&&page){nav.begin();loading=false;clearStatus();render();return true;}
+      if(returnToSettings&&(localMenu==='account'||localMenu==='downloads')){showMenu('settings',localMenu==='account'?'menu-account':'downloads');return true;}
       if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll,catalogKind:catalogView,searchView});}else navigate('/',{replace:true});return true;}
       const previous=nav.back();
       if(previous){navigate(previous.url,{replace:true,focus:previous.focus,scroll:previous.scroll,catalogKind:previous.catalogKind,searchView:previous.searchView});return true;}
@@ -707,7 +714,7 @@
       if(!cursorEnabled||event.defaultPrevented||!Number.isFinite(event.deltaY)||event.deltaY===0)return;
       const target=event.target;
       if(target===content||content.contains&&content.contains(target))return;
-      if(target&&target.closest&&target.closest('.sidebar nav,select,textarea,[data-scroll-region]'))return;
+      if(target&&target.closest&&target.closest('.sidebar,select,textarea,[data-scroll-region]'))return;
       const maximum=Math.max(0,(content.scrollHeight||0)-(content.clientHeight||0));if(maximum===0)return;
       const unit=event.deltaMode===1?40:event.deltaMode===2?(content.clientHeight||1):1;
       content.scrollTop=Math.max(0,Math.min(maximum,content.scrollTop+event.deltaY*unit));event.preventDefault();
@@ -737,18 +744,14 @@
       if(!targets.includes(active)){event.preventDefault();targets[0].focus();return;}
       const sidebar=typeof active.closest==='function'&&active.closest('.sidebar');
       if(sidebar&&event.key==='ArrowLeft'){event.preventDefault();focusTo(lastContentFocus);return;}
-      const box=active.getBoundingClientRect(),choices=targets.filter(target=>target!==active).map(target=>Object.assign({element:target},target.getBoundingClientRect().toJSON?target.getBoundingClientRect().toJSON():{left:target.getBoundingClientRect().left,top:target.getBoundingClientRect().top,width:target.getBoundingClientRect().width,height:target.getBoundingClientRect().height}));
+      if(sidebar&&event.key==='ArrowRight'){event.preventDefault();return;}
+      const box=active.getBoundingClientRect(),choices=targets.filter(target=>target!==active&&(!sidebar||target.closest('.sidebar'))).map(target=>Object.assign({element:target},target.getBoundingClientRect().toJSON?target.getBoundingClientRect().toJSON():{left:target.getBoundingClientRect().left,top:target.getBoundingClientRect().top,width:target.getBoundingClientRect().width,height:target.getBoundingClientRect().height}));
       const picked=directionalTarget(box,choices,event.key),nearest=picked&&picked.element;
       if(nearest){event.preventDefault();if(event.key==='ArrowRight'&&typeof nearest.closest==='function'&&nearest.closest('.sidebar'))focusTo(lastSidebarFocus);else{nearest.focus();nearest.scrollIntoView({block:'nearest',inline:'nearest'});}}
       else if(event.key==='ArrowRight'&&!sidebar){event.preventDefault();focusTo(lastSidebarFocus);}
 
     });
-    doc.addEventListener('focusin', event => { const target=event.target;railHint(target);if(target&&target.dataset&&target.dataset.focus){if(typeof target.closest==='function'&&target.closest('.sidebar'))lastSidebarFocus=target.dataset.focus;else lastContentFocus=target.dataset.focus;} if(editing&&event.target!==editing){editing.removeAttribute('data-editing');editing=null;} });
-    doc.addEventListener('focusout',()=>railHint(null));
-    doc.addEventListener('mouseover',event=>{if(event.target&&event.target.closest&&event.target.closest('.sidebar button'))railHint(event.target);});
-    doc.addEventListener('mouseout',event=>{if(event.target&&event.target.closest&&event.target.closest('.sidebar button'))railHint(event.relatedTarget&&event.relatedTarget.closest&&event.relatedTarget.closest('.sidebar button')?event.relatedTarget:doc.activeElement);});
-    doc.addEventListener('scroll',event=>{if(event.target&&event.target.matches&&event.target.matches('.sidebar'))railHint(doc.activeElement);},true);
-    if(win.addEventListener)win.addEventListener('resize',()=>railHint(doc.activeElement));
+    doc.addEventListener('focusin', event => { const target=event.target;if(target&&target.dataset&&target.dataset.focus){if(typeof target.closest==='function'&&target.closest('.sidebar'))lastSidebarFocus=target.dataset.focus;else lastContentFocus=target.dataset.focus;} if(editing&&event.target!==editing){editing.removeAttribute('data-editing');editing=null;} });
     applyTheme(Boolean(doc.documentElement&&doc.documentElement.getAttribute('data-theme')==='light'));
     updateSession('unknown',true);icons();navigate('/',{replace:true});
     win.RoozApp.ready=true;
