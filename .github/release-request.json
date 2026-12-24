@@ -1,7 +1,7 @@
 {
-  "version": "0.5.17",
-  "blob": "7cddd952928a99105683a0f783c6b3449747cbbe",
-  "sha256": "aeaf1ac9ed92225f95c745dd525da07ade5f4a61346de506355024b0d48c39f0",
+  "version": "0.5.18",
+  "blob": "1e9c8260747505f13254054031fbc5b3d4c5ee40",
+  "sha256": "3c7b17f7cef04d9f9c69da299fcbfddd767dd9f71775a6d996bc9be6c9e5ad3c",
   "mode": "optional",
-  "notes": "Direct in-app update downloads with signature verification and Android installer confirmation. Film and series catalogs now remain separate from advanced search. Full title extraction and display across search, bookmarks, lists and playback. Android TV WebView startup diagnostics and episode navigation included."
+  "notes": "New Emrooz Cinema TV interface: immersive full-width hero, compact right-side navigation rail, recent content and poster shelves, grid/list catalog layouts, larger detail artwork, and consistent light/dark colors. Existing verified in-app update, playback, episode navigation, search and bookmarks are retained."
 }

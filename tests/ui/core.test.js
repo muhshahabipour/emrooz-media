@@ -634,3 +634,27 @@ test('film and series destinations retain their catalog mode even on shared sear
  await app.receive(4,{url:'/archive/advancedSearch/',forms,cards});
  assert.match(app.nodes.content.innerHTML,/advanced-form/);assert.match(app.nodes.content.innerHTML,/Complete Series/);assert.match(app.nodes.content.innerHTML,/Complete Film/);
 });
+
+test('cinema browse defaults to full-title poster grid and retains rich list mode',async t=>{
+ const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/',title:'Home'});
+ app.click({action:'route',route:'films'});
+ const cards=[{kind:'film',id:'8',title:'The Complete Film Title (2026)',url:'/post/film/8/',catalog:true,summary:'Full synopsis for list',metadata:['Director: Example']}];
+ await app.receive(1,{url:'/archive/category/new-films/',cards});
+ assert.match(app.nodes.content.innerHTML,/poster-grid/);assert.match(app.nodes.content.innerHTML,/The Complete Film Title/);
+ assert.doesNotMatch(app.nodes.content.innerHTML,/latest-row/);
+ app.click({action:'catalog-layout',layout:'list',focus:'layout-list'});
+ assert.match(app.nodes.content.innerHTML,/latest-row/);assert.match(app.nodes.content.innerHTML,/Full synopsis for list/);
+ assert.match(app.nodes.content.innerHTML,/Director: Example/);assert.equal(app.sent.length,2);
+ app.click({action:'catalog-layout',layout:'grid',focus:'layout-grid'});
+ assert.match(app.nodes.content.innerHTML,/poster-grid/);assert.equal(app.sent.length,2);
+});
+test('home prioritizes real recent streams and search stays accessible from rail',async t=>{
+ const app=mounted();t.after(()=>disposeMounted(app));
+ const card={kind:'film',title:'Actual title',url:'/post/film/8/',image:'https://images.test/poster.jpg'};
+ await app.receive(0,{url:'/',featured:[{...card,heroImage:'https://images.test/hero.jpg'}],sections:[
+  {id:'featured-films',title:'Featured',cards:[card]},{id:'recent-streams',title:'Recent',cards:[card]}]});
+ assert.ok(app.nodes.content.innerHTML.indexOf('data-section="recent-streams"')<app.nodes.content.innerHTML.indexOf('data-section="featured-films"'));
+ assert.match(app.nodes.content.innerHTML,/جزئیات و پخش/);
+ assert.match(app.nodes['primary-nav'].innerHTML,/data-menu="explore"[^>]*>.*جستجو/);
+ app.click({action:'menu',menu:'explore'});assert.match(app.nodes.content.innerHTML,/route-advanced/);
+});

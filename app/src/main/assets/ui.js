@@ -138,11 +138,11 @@
     const rows=()=>'<div class="sk-latest-list'+(kind==='home'?' home-latest':search?'':' main-catalog')+'">'+Array.from({length:4},()=>'<div class="sk-latest-row">'+block('latest-poster')+lines()+'</div>').join('')+'</div>';
     const sources=()=>heading()+'<div class="sk-filters">'+block('field')+block('field')+'</div>'+Array.from({length:2},()=>'<div class="sk-source">'+block('title')+block('line')+block('line')+block('line short')+'</div>').join('');
     let body='';
-    if(kind==='home')body=block('hero')+heading()+posters(5)+heading()+posters(3,true)+heading()+'<div class="sk-series-grid">'+Array.from({length:6},()=>block('banner')).join('')+'</div>'+heading()+rows();
+    if(kind==='home')body=block('hero')+heading()+posters(4,true)+heading()+posters(5)+heading()+'<div class="sk-series-grid">'+Array.from({length:6},()=>block('banner')).join('')+'</div>'+heading()+rows();
     else if(kind==='film'||kind==='series')body='<div class="sk-detail">'+block('detail-poster')+lines()+'</div>'+(kind==='series'?'<div class="sk-filters">'+block('field')+block('field')+block('field')+'</div>':'')+sources();
     else if(kind==='watchlist')body=heading()+'<div class="sk-filters">'+block('field')+block('field')+'</div>'+posters();
     else if(kind==='form')body=heading()+'<div class="sk-form">'+Array.from({length:4},()=>block('caption')+block('field')).join('')+block('submit')+'</div>';
-    else body=heading()+rows();
+    else body=heading()+posters(5);
     return '<section class="loading-skeleton" data-loading-view="'+kind+'" role="status" aria-label="در حال دریافت محتوا"><div aria-hidden="true">'+body+'</div></section>';
   }
   function downloadSkeleton(){return '<div class="loading-skeleton" role="status" aria-label="در حال دریافت وضعیت دریافت‌ها"><div aria-hidden="true">'+Array.from({length:3},()=>'<div class="sk-source"><span class="skeleton-block sk-title"></span><span class="skeleton-block sk-line"></span></div>').join('')+'</div></div>';}
@@ -156,7 +156,7 @@
       win.RoozNative.request(message);
     });
     let authState='unknown',logoutPending=false,lastContentFocus='',lastSidebarFocus='route-home';
-    let catalogView='', searchView=false;
+    let catalogView='', searchView=false, catalogLayout='grid';
     let page = null, currentUrl = '/', localMenu = '', menuFocus = '', menuScroll = 0, retryAction = null, editing = null;
     const clickedSubmitters = new WeakMap();
     let loading = false, mutation = false, activeMutation = null, viewGeneration = 0, statusOwner = '';
@@ -200,17 +200,22 @@
     function routeButton(key, classes) {
       const route = routes[key]; return button(icon(route[2]) + '<span>' + e(route[0]) + '</span>', 'route', ' data-route="' + key + '" data-focus="route-' + key + '"', classes);
     }
-    doc.getElementById('primary-nav').innerHTML = ['home','films','series','lists'].map(key => routeButton(key)).join('') +
-      button(icon('compass') + '<span>کشف و جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') +
+    doc.getElementById('primary-nav').innerHTML = routeButton('home') +
+      button(icon('search') + '<span>جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') + ['films','series','lists'].map(key => routeButton(key)).join('') +
       button(icon('user-round') + '<span>حساب و اشتراک</span>','menu',' data-menu="account" data-focus="menu-account"') +
       button(icon('download') + '<span>دریافت‌ها</span>','downloads',' data-focus="downloads"');
+    function setView(view){
+      if(doc.documentElement)doc.documentElement.setAttribute('data-view',view);
+      content.setAttribute('data-view',view);
+    }
+    function isHomeUrl(url){try{return new URL(url,'https://app.local').pathname==='/';}catch(_){return false;}}
     function icons() {
       if(win.lucide&&win.lucide.createIcons)win.lucide.createIcons({attrs:{width:20,height:20,'stroke-width':1.7}});
     }
     function focusKey() { return doc.activeElement && doc.activeElement.dataset ? doc.activeElement.dataset.focus || '' : ''; }
     function focusTo(key) {
       const targets = Array.from(doc.querySelectorAll('[data-focus]'));
-      const target = targets.find(el => el.dataset.focus === key && !el.disabled) || content.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[data-scroll-region]') || content;
+      const target = targets.find(el => el.dataset.focus === key && !el.disabled && (typeof el.getBoundingClientRect!=='function'||el.getBoundingClientRect().width>0)) || content.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[data-scroll-region]') || content;
       target.focus(); if (target.scrollIntoView) target.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     function updateSession(state,reset){
@@ -266,6 +271,7 @@
       ++viewGeneration;retireMutation();
       const reconcile=activeMutation&&activeMutation.retired&&activeMutation.url===valid?activeMutation:null;
       queuePoller.stop(); editing = null; loading = true; localMenu = ''; clearStatus();
+      setView(isHomeUrl(valid)&&!options.search&&!nextCatalog?'home':'browse');
       content.innerHTML=loadingSkeleton(valid,!!nextCatalog||options.search!=null||!!options.advancedForm);content.scrollTop=0;content.setAttribute('aria-busy','true');
       try {
         if(reconcile){await reconcile.finished;if(!nav.current(token))return;}
@@ -293,7 +299,7 @@
         if (!nav.current(token)) return;
         loading = false; content.setAttribute('aria-busy','false');
         if(page){render(previous&&previous.focus);if(previous)content.scrollTop=previous.scroll;}
-        else content.innerHTML = '<section class="empty"><span class="eyebrow">امروز مدیا</span><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
+        else content.innerHTML = '<section class="empty"><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
         if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,catalogKind:nextCatalog,searchView:nextSearch,menu:''};
         showError(error, () => navigate(valid, options)); icons();
         if (!page) focusTo('retry');
@@ -359,6 +365,13 @@
         return '<article class="latest-row">'+open+poster(card.image,card.title,'latest-poster')+'<div class="latest-copy"><div class="latest-heading"><h3 dir="auto" data-title-url="'+e(url)+'">'+e(card.title)+'</h3>'+(votes?'<div class="latest-votes">'+votes+'</div>':'')+'</div>'+(card.subtitle?'<div class="latest-meta">'+e(card.subtitle)+'</div>':'')+(list(card.metadata).length?'<div class="latest-metadata">'+list(card.metadata).filter(text=>text!==card.subtitle).map(metadataRow).join('')+'</div>':'')+(card.summary?'<p class="latest-summary">'+e(card.summary)+'</p>':'')+actions+'</div></article>';
       }).join('')+'</div></section>';
     }
+    function renderBrowse(cards,title){
+      if(!cards.length)return '<p class="empty">عنوانی در این بخش پیدا نشد.</p>';
+      const rich=cards.every(card=>card.catalog===true);
+      const listMode=rich&&catalogLayout==='list';
+      const controls=rich?'<div class="catalog-display" aria-label="نوع نمایش">'+button(icon('layout-grid')+'پوسترها','catalog-layout',' data-layout="grid" data-focus="layout-grid" aria-pressed="'+(!listMode)+'"',!listMode?'selected':'')+button(icon('list')+'فهرست','catalog-layout',' data-layout="list" data-focus="layout-list" aria-pressed="'+listMode+'"',listMode?'selected':'')+'</div>':'';
+      return controls+(listMode?renderLatest(cards,title,'main-catalog'):renderCards(cards,{title}));
+    }
     function renderPagination(){
       const items=list(page.pagination);if(!items.length)return '';
       return '<nav class="pagination" aria-label="صفحه‌بندی">'+items.map((item,index)=>{
@@ -369,7 +382,7 @@
     }
     function renderHero(card) {
       if (!card || !safePageUrl(card.url)) return '';
-      return '<section class="hero">' + (imageUrl(card.heroImage || card.image) ? poster(card.heroImage || card.image,card.title,'hero-art') : '') + '<div class="hero-copy"><span class="eyebrow">' + e(card.kind === 'series' ? 'سریال' : card.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1 dir="auto" data-title-url="' + e(card.url) + '">' + e(card.title) + '</h1>' + (card.subtitle ? '<p>' + e(card.subtitle) + '</p>' : '') + pageButton('مشاهدهٔ جزئیات',card.url,'hero-open','primary') + '</div></section>';
+      return '<section class="hero">' + (imageUrl(card.heroImage || card.image) ? poster(card.heroImage || card.image,card.title,'hero-art') : '') + '<div class="hero-copy"><span class="eyebrow">' + e(card.kind === 'series' ? 'سریال' : card.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1 dir="auto" data-title-url="' + e(card.url) + '">' + e(card.title) + '</h1>' + (card.subtitle ? '<p class="hero-meta">' + e(card.subtitle) + '</p>' : '') + (card.summary ? '<p class="hero-summary">' + e(card.summary) + '</p>' : '') + button(icon('play')+'<span>جزئیات و پخش</span>','page',' data-url="'+e(safePageUrl(card.url))+'" data-focus="hero-open"','primary') + '</div></section>';
     }
     function renderCarousel(){
       const slides=list(page.featured).filter(c=>safePageUrl(c.url)&&imageUrl(c.heroImage||c.image));
@@ -472,16 +485,16 @@
     function render(focus) {
       ++viewGeneration;queuePoller.stop(); editing=null; localMenu='';const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
       const hasDetail=!!detail.title,isWatchlist=!!(page.watchlist&&page.watchlist.available),sections=list(page.sections),hasHome=list(page.featured).length>0||sections.length>0;
+      setView(hasHome&&!hasDetail&&!isWatchlist&&!catalogView?'home':hasDetail?'detail':'browse');
       const advanced=!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
       const displayCards=isWatchlist?watchlistCards(cards,watchlistSelection.kind,watchlistSelection.state):catalogView?cards.filter(c=>c.kind===catalogView):cards;
       const latest=displayCards.filter(card=>card.catalog===true);
       let results;
       const catalogLabel=catalogView==='film'?'فیلم‌ها':'سریال‌ها';
       if(catalogView&&!hasDetail){
-        results=displayCards.length?(latest.length===displayCards.length?renderLatest(displayCards,catalogLabel,'main-catalog'):renderCards(displayCards,{title:catalogLabel})):'<p class="empty">عنوانی در این بخش پیدا نشد.</p>';
+        results=renderBrowse(displayCards,catalogLabel);
       }else if(advanced){
-        if(latest.length&&latest.length===displayCards.length)results=renderLatest(latest,'نتایج جستجو');
-        else if(displayCards.length)results=renderCards(displayCards,{title:'نتایج جستجو'});
+        if(displayCards.length)results=renderBrowse(displayCards,'نتایج جستجو');
         else results='<p class="empty">نتیجه‌ای پیدا نشد.</p>';
       }else if(hasHome||!hasDetail&&!isWatchlist&&latest.length){
         results=renderLatest(latest,'آخرین عنوان‌ها',hasHome?'home-latest':'main-catalog');
@@ -490,11 +503,11 @@
       }
       content.innerHTML=(page.requiresLogin?'<section class="login-panel panel"><div>'+icon('user-round')+'<h2>ورود به حساب کاربری</h2><p>برای دسترسی به این بخش، وارد حساب خود شوید.</p></div>'+button('ورود به حساب','login',' data-focus="content-login"','primary')+'</section>':'')+
         list(page.messages).map(message=>'<div class="site-message '+(message.type==='error'?'error':'')+'">'+e(message.text)+'</div>').join('')+
-        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+e(catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
+        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><h1>'+e(catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
         (advanced?renderForms(forms,true):'')+
         (hasDetail?'<section class="sources"><div class="section-heading"><h2>لینک‌های دانلود و پخش</h2></div>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
-        (isWatchlist?renderWatchlistFilters():'')+(!hasDetail&&!isWatchlist?sections.map(section=>renderCards(list(section.cards),{id:section.id,title:section.title,moreUrl:section.moreUrl})).join(''):'')+results+
+        (isWatchlist?renderWatchlistFilters():'')+(!hasDetail&&!isWatchlist?sections.slice().sort((a,b)=>(a.id==='recent-streams'?0:1)-(b.id==='recent-streams'?0:1)).map(section=>renderCards(list(section.cards),{id:section.id,title:section.title,moreUrl:section.moreUrl})).join(''):'')+results+
         (texts.length?'<section class="panel official-text" tabindex="0" role="region" aria-label="متن صفحه؛ بالا و پایین برای پیمایش، راست برای فهرست" data-scroll-region data-focus="page-text">'+texts.map(text=>'<p>'+e(text)+'</p>').join('')+'</section>':'')+
         (hasHome&&!hasDetail&&!isWatchlist?'':renderLinks(isWatchlist?watchlistLinks(page.links,watchlistSelection.kind,watchlistSelection.state):list(page.links)))+renderForms(forms)+renderComments(list(page.comments))+
         renderPagination()+
@@ -502,14 +515,25 @@
       content.scrollTop=0;content.setAttribute('aria-busy','false');if(mutation)setBusy(true);icons();updateNav(); focusTo(focus);
     }
     function updateNav() {
-      doc.querySelectorAll('[data-route]').forEach(el=>{const route=routes[el.dataset.route]; const same=route&&(catalogView?el.dataset.route===(catalogView==='film'?'films':'series'):(currentUrl===route[1])||currentUrl.endsWith(route[1])&&route[1]!=='/');el.classList.toggle('selected',!!same);if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+      let path='';try{path=new URL(currentUrl,'https://app.local').pathname;}catch(_){}
+      doc.querySelectorAll('[data-route]').forEach(el=>{
+        const route=routes[el.dataset.route],key=el.dataset.route;
+        const same=!localMenu&&route&&(catalogView?key===(catalogView==='film'?'films':'series'):path===route[1]);
+        el.classList.toggle('selected',!!same);
+        if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
+      });
+      doc.querySelectorAll('.sidebar [data-menu],.sidebar [data-action="downloads"]').forEach(el=>{
+        const target=el.dataset.menu||el.dataset.action;
+        const same=target===localMenu||!localMenu&&target==='explore'&&!catalogView&&(searchView||explicitSearch(currentUrl));
+        el.classList.toggle('selected',!!same);if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
+      });
     }
     function showMenu(name) {
       authReturnTarget=null;
-      ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin();loading=false;if(!localMenu){menuFocus=focusKey();menuScroll=content.scrollTop;}localMenu=name;clearStatus();
+      ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin();loading=false;if(!localMenu){menuFocus=focusKey();menuScroll=content.scrollTop;}localMenu=name;clearStatus();setView('browse');
       const keys=name==='account'?['account','lists','updates','subscription','comments','support','email','password','invite','avatar']:['advanced','categories','top','awards','channels','directors','help','terms'];
-      content.innerHTML='<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+ (name==='account'?'حساب و اشتراک':'کشف داستان بعدی')+'</h1></header><div class="menu-grid">'+keys.map(key=>routeButton(key,'menu-tile')).join('')+'</div>'+(name==='account'?'<div class="row section">'+(authState==='authenticated'?button('خروج از حساب','logout',' data-focus="menu-logout"','danger'):button('ورود به حساب','login',' data-focus="menu-login"'))+'</div>':'');
-      content.scrollTop=0;icons();focusTo('route-'+keys[0]);
+      content.innerHTML='<header class="page-heading"><h1>'+ (name==='account'?'حساب و اشتراک':'کشف داستان بعدی')+'</h1></header><div class="menu-grid">'+keys.map(key=>routeButton(key,'menu-tile')).join('')+'</div>'+(name==='account'?'<div class="row section">'+(authState==='authenticated'?button('خروج از حساب','logout',' data-focus="menu-logout"','danger'):button('ورود به حساب','login',' data-focus="menu-login"'))+'</div>':'');
+      content.scrollTop=0;icons();updateNav();focusTo(name==='explore'?'search-query':'route-'+keys[0]);
     }
     function renderDownloadJobs(jobs) {
       const labels = {queued:'در صف دریافت',downloading:'در حال دریافت',done:'دریافت کامل شد',error:'دریافت ناموفق',canceled:'لغو شد'};
@@ -520,9 +544,9 @@
     }
     function showDownloads() {
       ++viewGeneration;retireMutation();queuePoller.stop(); editing=null; nav.begin(); loading=false;
-      if (!localMenu) {menuFocus=focusKey();menuScroll=content.scrollTop;} localMenu='downloads'; clearStatus();
-      content.innerHTML='<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>دریافت‌ها</h1></header><div class="row queue-actions">' + button('تازه‌سازی','refresh-downloads',' data-focus="refresh-downloads"') + button('لغو دریافت‌های فعال','cancel-downloads',' data-focus="cancel-downloads"','danger') + '</div><div id="download-results" aria-busy="true">'+downloadSkeleton()+'</div>';
-      content.scrollTop=0;content.setAttribute('aria-busy','false');focusTo('refresh-downloads');queuePoller.start();
+      if (!localMenu) {menuFocus=focusKey();menuScroll=content.scrollTop;} localMenu='downloads'; clearStatus();setView('browse');
+      content.innerHTML='<header class="page-heading"><h1>دریافت‌ها</h1></header><div class="row queue-actions">' + button('تازه‌سازی','refresh-downloads',' data-focus="refresh-downloads"') + button('لغو دریافت‌های فعال','cancel-downloads',' data-focus="cancel-downloads"','danger') + '</div><div id="download-results" aria-busy="true">'+downloadSkeleton()+'</div>';
+      content.scrollTop=0;content.setAttribute('aria-busy','false');updateNav();focusTo('refresh-downloads');queuePoller.start();
     }
     async function mutate(action,payload,focus) {
       if(mutation||loading||localMenu)return;
@@ -614,6 +638,7 @@
       else if(action==='read-page'){editing=null;content.focus();clearStatus();}
       else if(action==='route')navigate(routes[target.dataset.route][1]);
       else if(action==='page')navigate(target.dataset.url,(target.dataset.focus||'').startsWith('pagination-')?{catalogKind:catalogView,searchView}:{});
+      else if(action==='catalog-layout'){if(['grid','list'].includes(target.dataset.layout)){catalogLayout=target.dataset.layout;render(target.dataset.focus);}}
       else if(action==='hero-step')moveHero(heroIndex+Number(target.dataset.direction),target.dataset.focus);
       else if(action==='hero-dot')moveHero(Number(target.dataset.index),target.dataset.focus);
       else if(action==='watchlist-filter'){if(['film','series'].includes(target.dataset.kind))watchlistSelection.kind=target.dataset.kind;if(['watch','favorite','watched'].includes(target.dataset.state))watchlistSelection.state=target.dataset.state;render(target.dataset.kind?'list-kind-'+target.dataset.kind:'list-state-'+target.dataset.state);}

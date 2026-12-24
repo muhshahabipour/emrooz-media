@@ -11,13 +11,13 @@ final class RoozPalette {
 
     private RoozPalette(boolean light){
         this.light=light;
-        background=light?0xfff6f1e7:0xff111316;
-        surface=light?0xfffff9f0:0xff1e2023;
-        raised=light?0xffede3d6:0xff27282b;
-        ink=light?0xff24201d:0xfff6f1e7;
+        background=light?0xfff4efe5:0xff090c0f;
+        surface=light?0xfffffaf2:0xff13191e;
+        raised=light?0xffe8ddce:0xff20272d;
+        ink=light?0xff24201d:0xfff7ecd9;
         muted=light?0xff53463c:0xffc6c1b6;
-        accent=light?0xff7d4524:0xfff2be76;
-        onAccent=light?0xfffff9f0:0xff2e1c0e;
+        accent=light?0xff92501f:0xfff5bc63;
+        onAccent=light?0xfffff9f0:0xff1d170e;
         edge=light?0xff8a7563:0xff786653;
         hover=light?0xffece0d2:0xff413125;
         accentPressed=light?0xff66361e:0xffdca765;
