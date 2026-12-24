@@ -1,7 +1,7 @@
 {
-  "version": "0.5.18",
-  "blob": "1e9c8260747505f13254054031fbc5b3d4c5ee40",
-  "sha256": "3c7b17f7cef04d9f9c69da299fcbfddd767dd9f71775a6d996bc9be6c9e5ad3c",
+  "version": "0.5.19",
+  "blob": "aab2d33241129dd8472d55dac6b26e8cdfa51b4c",
+  "sha256": "8467d3081108e9687494ee7295f66d9ca8d34316bf9bb0a489f6ba6abc467dc3",
   "mode": "optional",
-  "notes": "New Emrooz Cinema TV interface: immersive full-width hero, compact right-side navigation rail, recent content and poster shelves, grid/list catalog layouts, larger detail artwork, and consistent light/dark colors. Existing verified in-app update, playback, episode navigation, search and bookmarks are retained."
+  "notes": "Updater reliability improvements: bounded retry, official GitHub asset API fallback, longer timeouts, exact size and hash verification, detailed diagnostic codes, and certificate reading compatibility for TV firmware. Same signing key; APK signed with v1, v2 and v3. Optional release for physical-device testing."
 }

@@ -15,9 +15,9 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION_NAME = '0.5.18'
-ENROLLMENT_VERSION_CODE = '51'
-VERSION_CODE = '52'
+VERSION_NAME = '0.5.19'
+ENROLLMENT_VERSION_CODE = '53'
+VERSION_CODE = '54'
 
 def run(*args, env=None):
     subprocess.run([str(a) for a in args], check=True, cwd=ROOT, env=env)
@@ -92,6 +92,7 @@ def main():
     signing_env.setdefault('ROOZ_KEY_PASSWORD', signing_env['ROOZ_KEYSTORE_PASSWORD'])
     run('java', '-jar', tools / 'lib/apksigner.jar', 'sign', '--ks', key,
         '--ks-pass', 'env:ROOZ_KEYSTORE_PASSWORD', '--key-pass', 'env:ROOZ_KEY_PASSWORD',
+        '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true',
         '--out', apk, out / 'aligned.apk', env=signing_env)
     run('java', '-jar', tools / 'lib/apksigner.jar', 'verify', '--verbose', apk)
     run(tools / 'zipalign', '-c', '-v', '4', apk)

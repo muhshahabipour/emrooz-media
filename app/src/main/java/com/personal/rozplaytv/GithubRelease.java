@@ -10,14 +10,16 @@ final class GithubRelease {
     final String version;
     final String url;
     final String pageUrl;
+    final String apiUrl;
     final String digest;
     final long size;
     final boolean required;
 
-    private GithubRelease(String version,String url,String pageUrl,String digest,long size,boolean required){
+    private GithubRelease(String version,String url,String pageUrl,String apiUrl,String digest,long size,boolean required){
         this.version=version;
         this.url=url;
         this.pageUrl=pageUrl;
+        this.apiUrl=apiUrl;
         this.digest=digest;
         this.size=size;
         this.required=required;
@@ -43,8 +45,11 @@ final class GithubRelease {
                     !url.equalsIgnoreCase(asset.optString("browser_download_url")))continue;
             long size=asset.optLong("size",-1);
             String digest=asset.isNull("digest")?"":asset.optString("digest");
+            long assetId=asset.optLong("id",-1);
+            String apiUrl=assetId>0?"https://api.github.com/repos/"+repository+"/releases/assets/"+assetId:"";
+            if(!apiUrl.equalsIgnoreCase(asset.optString("url")))apiUrl="";
             if(size>0&&size<=MAX_APK_BYTES&&(digest.isEmpty()||digest.matches("sha256:[0-9a-fA-F]{64}")))
-                return new GithubRelease(version,url,pageUrl,digest,size,required);
+                return new GithubRelease(version,url,pageUrl,apiUrl,digest,size,required);
         }
         return null;
     }

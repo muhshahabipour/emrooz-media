@@ -15,14 +15,11 @@ import android.util.Log;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
 
@@ -44,6 +41,7 @@ final class GithubUpdate {
     private AlertDialog optionalPrompt;
     private GithubRelease optionalRelease;
     private String deferredVersion;
+    private String preflightFailure="";
 
     GithubUpdate(MainActivity activity){
         this.activity=activity;
@@ -91,11 +89,21 @@ final class GithubUpdate {
                 }
             }finally{request.disconnect();}
             if(release==null)return;
-            if(release.required||!AccessGate.isPublicInstall(activity))stage(release,installed);
-            if(!release.required){
+            boolean installedPublic=AccessGate.isPublicInstall(activity);
+            String failedPreflight="";
+            if(release.required||!installedPublic){
+                try{stage(release,installed);}
+                catch(Exception failed){
+                    // Private builds must not be offered a public or unverified update.
+                    if(!installedPublic)throw failed;
+                    failedPreflight=diagnostic(failed);
+                }
+            }
+            final String failure=failedPreflight;
+            if(!release.required||!failure.isEmpty()){
                 handler.post(()->{
                     if(closed)return;
-                    optionalRelease=release;
+                    optionalRelease=release;preflightFailure=failure;
                     if(foreground)offerInstall();
                 });
                 return;
@@ -106,7 +114,7 @@ final class GithubUpdate {
                 if(foreground)requireInstall();
             });
         }catch(Exception checkFailed){
-            Log.w("RoozUpdate","Could not verify a GitHub update",checkFailed);
+            Log.w("RoozUpdate","Update check: "+diagnostic(checkFailed));
         }finally{
             handler.post(()->{
                 checking=false;
@@ -120,39 +128,62 @@ final class GithubUpdate {
 
     private synchronized File stage(GithubRelease release,PackageInfo installed)throws Exception{
         File directory=UpdateApkProvider.directory(activity);
-        if(!directory.isDirectory()&&!directory.mkdirs()&&!directory.isDirectory())throw new IOException("Update cache unavailable");
+        if(!directory.isDirectory()&&!directory.mkdirs()&&!directory.isDirectory())throw new GithubDownload.Failure("CACHE");
         File apk=new File(directory,"Download-Rooz-"+release.version+".apk");
-        if(matches(apk,release,installed))return apk;
-        File pending=File.createTempFile("update-",".apk",directory);
+        if(apk.isFile()){
+            try{verifyApk(apk,release,installed);return apk;}
+            catch(Exception invalid){if(!apk.delete())throw new GithubDownload.Failure("CACHE",invalid);}
+        }
+        File pending;
+        try{pending=File.createTempFile("update-",".apk",directory);}catch(IOException failed){throw new GithubDownload.Failure("CACHE",failed);}
         try{
-            download(release,pending);
-            if(!matches(pending,release,installed))throw new IOException("Incompatible APK or signature");
-            if(apk.exists()&&!apk.delete())throw new IOException("Could not replace invalid cache");
-            if(!pending.renameTo(apk))throw new IOException("Could not stage APK");
+            new GithubDownload(url->(HttpsURLConnection)url.openConnection(),SystemClock::elapsedRealtime).download(release,pending);
+            verifyApk(pending,release,installed);
+            if(!pending.renameTo(apk))throw new GithubDownload.Failure("CACHE");
             return apk;
         }finally{pending.delete();}
     }
 
-    private boolean matches(File file,GithubRelease release,PackageInfo installed)throws Exception{
-        if(!file.isFile()||file.length()!=release.size)return false;
-        if(!release.digest.isEmpty()){
-            MessageDigest sha256=MessageDigest.getInstance("SHA-256");
-            try(InputStream input=new FileInputStream(file)){
-                byte[] buffer=new byte[8192];
-                int n;
-                while((n=input.read(buffer))!=-1)sha256.update(buffer,0,n);
-            }
-            byte[] actual=sha256.digest();
-            byte[] expected=new byte[actual.length];
-            for(int i=0;i<expected.length;i++)expected[i]=(byte)Integer.parseInt(release.digest.substring(7+i*2,9+i*2),16);
-            if(!MessageDigest.isEqual(expected,actual))return false;
-        }
+    private void verifyApk(File file,GithubRelease release,PackageInfo installed)throws Exception{
+        GithubDownload.verifyBytes(file,release);
         PackageInfo candidate=packages.getPackageArchiveInfo(file.getAbsolutePath(),APK_FLAGS);
-        if(candidate==null||candidate.applicationInfo==null||!installed.packageName.equals(candidate.packageName)||
-                !release.version.equals(candidate.versionName)||versionCode(candidate)<=versionCode(installed)||
-                candidate.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)return false;
+        // Some TV firmware does not return signingInfo for archives; request the legacy
+        // certificate view too. Never accept an absent certificate or signature mismatch.
+        if(candidate==null||signers(candidate)==null||signers(candidate).length==0){
+            candidate=packages.getPackageArchiveInfo(file.getAbsolutePath(),PackageManager.GET_SIGNATURES);
+        }
+        if(candidate==null||candidate.applicationInfo==null)throw new GithubDownload.Failure("APK");
+        if(!installed.packageName.equals(candidate.packageName))throw new GithubDownload.Failure("PACKAGE");
+        if(!release.version.equals(candidate.versionName)||versionCode(candidate)<=versionCode(installed))throw new GithubDownload.Failure("VERSION");
+        if(candidate.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)throw new GithubDownload.Failure("SDK");
         Signature[] current=signers(installed);
-        return current!=null&&current.length>0&&Arrays.equals(current,signers(candidate))&&AccessGate.matchesUpdate(activity,file);
+        if(current==null||current.length==0)current=signers(packages.getPackageInfo(activity.getPackageName(),PackageManager.GET_SIGNATURES));
+        Signature[] next=signers(candidate);
+        if(current==null||current.length==0||next==null||next.length==0)throw new GithubDownload.Failure("CERT-MISSING");
+        if(!Arrays.equals(current,next))throw new GithubDownload.Failure("SIGNATURE");
+        if(!AccessGate.matchesUpdate(activity,file))throw new GithubDownload.Failure("ACCESS");
+    }
+
+    private static String diagnostic(Exception e){
+        if(e instanceof GithubDownload.Failure)return ((GithubDownload.Failure)e).code;
+        if(e instanceof java.net.SocketTimeoutException)return "TIMEOUT";
+        if(e instanceof javax.net.ssl.SSLException)return "TLS";
+        if(e instanceof IOException)return "NET";
+        return "APP-"+e.getClass().getSimpleName();
+    }
+
+    private static String failureMessage(String code){
+        String reason;
+        if(code.equals("TIMEOUT"))reason="زمان دریافت فایل به پایان رسید.";
+        else if(code.equals("TLS"))reason="اتصال امن به GitHub برقرار نشد.";
+        else if(code.startsWith("HTTP-")||code.equals("NET")||code.equals("REDIRECT")||code.equals("CONTENT"))reason="دریافت فایل از GitHub موفق نبود.";
+        else if(code.equals("SIZE")||code.equals("HASH"))reason="فایل دریافت‌شده کامل نیست یا اثر انگشت آن یکسان نیست.";
+        else if(code.equals("CACHE"))reason="ذخیرهٔ فایل در حافظهٔ دستگاه ممکن نبود.";
+        else if(code.equals("CERT-MISSING"))reason="اندروید نتوانست گواهی امضای APK را بخواند.";
+        else if(code.equals("SIGNATURE"))reason="امضای نسخه با برنامهٔ نصب‌شده مطابقت ندارد.";
+        else if(code.equals("APK")||code.equals("PACKAGE")||code.equals("VERSION")||code.equals("SDK")||code.equals("ACCESS"))reason="سازگاری نسخه با این دستگاه تأیید نشد.";
+        else reason="بررسی نسخه کامل نشد.";
+        return reason+" دوباره تلاش کن.\nکد خطا: "+code;
     }
 
     private static long versionCode(PackageInfo info){
@@ -160,42 +191,21 @@ final class GithubUpdate {
     }
 
     private static Signature[] signers(PackageInfo info){
-        if(Build.VERSION.SDK_INT<28)return info.signatures;
-        return info.signingInfo==null?null:info.signingInfo.getApkContentsSigners();
-    }
-
-    private static void download(GithubRelease release,File destination)throws IOException{
-        URL url=new URL(release.url);
-        long deadline=SystemClock.elapsedRealtime()+60000;
-        for(int attempt=0;attempt<5;attempt++){
-            String host=url.getHost();
-            if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||url.getPort()!=-1||
-                    !(host.equals("github.com")||host.equals("release-assets.githubusercontent.com")||host.equals("objects.githubusercontent.com")))
-                throw new IOException("Unexpected GitHub download host");
-            HttpsURLConnection request=open(url,"application/octet-stream");
-            try{
-                int status=request.getResponseCode();
-                if(status==301||status==302||status==303||status==307||status==308){
-                    String location=request.getHeaderField("Location");
-                    if(location==null)throw new IOException("Missing release redirect");
-                    url=new URL(url,location);
-                    continue;
-                }
-                if(status!=200)throw new IOException("APK download returned HTTP "+status);
-                try(InputStream input=request.getInputStream();OutputStream output=new FileOutputStream(destination)){
-                    copy(input,output,release.size,deadline);
-                }
-                return;
-            }finally{request.disconnect();}
+        if(info==null)return null;
+        if(Build.VERSION.SDK_INT>=28&&info.signingInfo!=null){
+            Signature[] values=info.signingInfo.getApkContentsSigners();
+            if(values!=null&&values.length>0)return values;
         }
-        throw new IOException("Too many GitHub download redirects");
+        return info.signatures;
     }
 
     private static HttpsURLConnection open(URL url,String accept)throws IOException{
         HttpsURLConnection request=(HttpsURLConnection)url.openConnection();
-        request.setConnectTimeout(5000);
-        request.setReadTimeout(7000);
+        request.setConnectTimeout(15000);
+        request.setReadTimeout(30000);
         request.setInstanceFollowRedirects(false);
+        request.setUseCaches(false);
+        request.setRequestProperty("Cache-Control","no-cache");
         request.setRequestProperty("Accept",accept);
         request.setRequestProperty("User-Agent","Rooz-Android-TV");
         return request;
@@ -203,7 +213,7 @@ final class GithubUpdate {
 
     private static String readText(InputStream input,int limit)throws IOException{
         ByteArrayOutputStream output=new ByteArrayOutputStream();
-        copy(input,output,limit,SystemClock.elapsedRealtime()+10000);
+        copy(input,output,limit,SystemClock.elapsedRealtime()+30000);
         return new String(output.toByteArray(),StandardCharsets.UTF_8);
     }
 
@@ -240,7 +250,7 @@ final class GithubUpdate {
                 activity.isFinishing()||activity.isDestroyed())return;
         AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
             .setTitle("نسخهٔ جدید موجود است")
-            .setMessage("نسخهٔ "+release.version+" در GitHub موجود است. می‌توانی بعداً به‌روزرسانی کنی.")
+            .setMessage(preflightFailure.isEmpty()?"نسخهٔ "+release.version+" در GitHub موجود است. می‌توانی بعداً به‌روزرسانی کنی.":failureMessage(preflightFailure))
             .setPositiveButton("به‌روزرسانی",null)
             .setNegativeButton("بعداً",(d,w)->deferredVersion=release.version)
             .setOnCancelListener(d->deferredVersion=release.version)
@@ -259,20 +269,22 @@ final class GithubUpdate {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         dialog.setMessage("در حال دریافت و بررسی نسخهٔ "+release.version+"…");
         new Thread(()->{
-            File apk=null;
+            File apk=null;String error="";
             try{
                 PackageInfo installed=packages.getPackageInfo(activity.getPackageName(),APK_FLAGS);
                 apk=stage(release,installed);
-            }catch(Exception failed){Log.w("RoozUpdate","Update download or verification failed",failed);}
+            }catch(Exception failed){error=diagnostic(failed);Log.w("RoozUpdate","Update failed: "+error);}
             final File ready=apk;
+            final String failure=error;
             handler.post(()->{
                 downloading=false;
                 if(closed||!dialog.isShowing()||activity.isFinishing()||activity.isDestroyed())return;
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 if(ready==null){
-                    dialog.setMessage("دریافت یا بررسی امنیتی نسخه موفق نبود. دوباره تلاش کن.");
+                    dialog.setMessage(failureMessage(failure));
                     return;
                 }
+                if(release.required){requiredRelease=release;preflightFailure="";}
                 dialog.setMessage("نسخهٔ "+release.version+" دریافت و امضای آن تأیید شد. نصب را در پنجرهٔ رسمی اندروید تأیید کن.");
                 if(foreground)launchInstaller(ready,dialog);
             });
