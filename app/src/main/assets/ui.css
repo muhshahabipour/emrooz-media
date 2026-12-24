@@ -357,12 +357,6 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 [data-theme="light"] .brand span { font-size: 14px; }
 [data-theme="light"] .sidebar button { font-size: 15px; }
 [data-theme="light"] .sidebar-bottom { border-top: 1px solid var(--line); padding-top: 9px; gap: 3px; }
-[data-theme="light"] .sidebar button.selected {
-  background: var(--panel);
-  color: var(--accent);
-  border-right-color: var(--accent);
-  box-shadow: var(--light-depth);
-}
 [data-theme="light"] .main-header {
   background: var(--panel);
   border-color: var(--line);
