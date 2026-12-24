@@ -66,5 +66,18 @@ jobs:
             -H 'Accept: application/vnd.github.raw+json' > "$apk"
           printf '%s  %s\n' "$APK_SHA256" "$apk" | sha256sum --check
           printf 'Update mode: %s\n\n%s\n' "$UPDATE_MODE" "$RELEASE_NOTES" > release-notes.md
-          gh release create "v$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "Emrooz Media v$VERSION" --notes-file release-notes.md
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease > existing-release.json; then
+            # A mode change must never replace a published APK or move its tag.
+            jq -e '.isDraft == false and .isPrerelease == false' existing-release.json > /dev/null
+            [[ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" == "$tag" ]]
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$apk" --output published.apk
+            printf '%s  %s\n' "$APK_SHA256" published.apk | sha256sum --check
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          else
+            gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --latest --title "Emrooz Media v$VERSION" --notes-file release-notes.md
+          fi
+          actual_mode=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,body --jq '.tagName + " " + (.body | split("\n")[0])')
+          [[ "$actual_mode" == "$tag Update mode: $UPDATE_MODE" ]]
+          printf 'Verified latest release: %s\n' "$actual_mode"
