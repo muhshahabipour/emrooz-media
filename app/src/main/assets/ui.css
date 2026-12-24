@@ -680,12 +680,20 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   padding:18px 10px 12px;border-left:0;box-shadow:none;gap:18px;z-index:10;
   transition:width 180ms ease 210ms;
 }
-.sidebar,[data-theme="light"] .sidebar{
-  /* Keep the scrim anchored to the icons while the overlay expands or collapses. */
+.sidebar,[data-theme="light"] .sidebar{background:transparent}
+.rail-backdrop{
+  /* The collapsed gradient extends past the icon rail and into the content. */
+  position:fixed;inset:0 0 0 auto;z-index:9;pointer-events:none;
+  width:calc(var(--rail-width) + 52px);
   background:linear-gradient(to left,
     #101419 0%,rgba(16,20,25,.98) 38%,rgba(16,20,25,.9) 60%,
     rgba(16,20,25,.5) 82%,rgba(16,20,25,0) 100%
-  ) right top / var(--rail-open-width) 100% no-repeat;
+  );
+  transition:width 180ms ease 210ms;
+}
+.sidebar.is-expanded + .rail-backdrop{
+  width:var(--rail-open-width);
+  transition-delay:0ms;
 }
 .sidebar.is-expanded{
   width:var(--rail-open-width);
@@ -727,8 +735,8 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 [data-theme="light"] .sidebar button,[data-theme="light"] .sidebar-bottom button{font-size:17px}
 @media(prefers-reduced-motion:reduce){
   /* Keep the width change instant, but allow the exit fade to finish before clipping. */
-  .sidebar{transition:width 0ms linear 210ms !important}
-  .sidebar.is-expanded{transition:width 0ms linear !important}
+  .sidebar,.rail-backdrop{transition:width 0ms linear 210ms !important}
+  .sidebar.is-expanded,.sidebar.is-expanded + .rail-backdrop{transition:width 0ms linear !important}
   .sidebar button>span,.sidebar .brand span{transition:opacity 200ms ease !important}
   .sidebar.is-expanded button>span,.sidebar.is-expanded .brand span{transition:opacity 260ms ease !important}
 }
