@@ -1,0 +1,121 @@
+name: Build and publish 0.5.28 as an optional update
+
+"on":
+  push:
+    branches: [main]
+    paths: [.github/workflows/soft-release-0528.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: emrooz-soft-release-0528
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Android tools and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          python3 verify_local.py
+      - name: Download the encrypted backup for the 0.5.21 signing key
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: emrooz-encrypted-signing-backup
+          path: ${{ runner.temp }}/encrypted-key-backup
+          github-token: ${{ github.token }}
+          run-id: 51603210250
+      - name: Sign 0.5.28 and verify the 0.5.21 signing certificate
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.EMROOZ_KEY_BACKUP_PASSPHRASE }}
+          EXPECTED_SIGNER: bd5c00f9421f4df512ce478fdc4044686d017f8e873dee5fcc1133d76eddc6de
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          if [[ -z "$BACKUP_PASSPHRASE" ]]; then
+            echo 'The signing-key backup passphrase is missing.'
+            exit 1
+          fi
+          signing_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          printf '%s\n' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback \
+            --passphrase-fd 0 --no-symkey-cache --output "$signing_dir/key-backup.tar" \
+            --decrypt "$RUNNER_TEMP/encrypted-key-backup/emrooz-signing-backup.tar.gpg"
+          unset BACKUP_PASSPHRASE
+          tar -xOf "$signing_dir/key-backup.tar" emrooz-release.p12 > "$signing_dir/emrooz-release.p12"
+          ROOZ_KEYSTORE_PASSWORD="$(tar -xOf "$signing_dir/key-backup.tar" keystore-password.txt)"
+          [[ -n "$ROOZ_KEYSTORE_PASSWORD" ]]
+          echo "::add-mask::$ROOZ_KEYSTORE_PASSWORD"
+          export ROOZ_KEYSTORE_PASSWORD
+          export ROOZ_KEY_PASSWORD="$ROOZ_KEYSTORE_PASSWORD"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          python3 build_local.py --platform "$ANDROID_HOME/platforms/android-35" \
+            --tools "$tools" --keystore "$signing_dir/emrooz-release.p12" \
+            --github-repo "$GITHUB_REPOSITORY"
+          apk=build/Download-Rooz-0.5.28.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee build/certificate.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED_SIGNER" build/certificate.txt
+          grep -Fx 'Number of signers: 1' build/certificate.txt
+          "$tools/aapt2" dump badging "$apk" > build/apk-badging.txt
+          grep -F "package: name='com.personal.rozplaytv' versionCode='72' versionName='0.5.28'" build/apk-badging.txt
+          (cd build && sha256sum Download-Rooz-0.5.28.apk > Download-Rooz-0.5.28.apk.sha256)
+      - name: Store only the signed APK and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: emrooz-soft-update-0528
+          path: |
+            build/Download-Rooz-0.5.28.apk
+            build/Download-Rooz-0.5.28.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: emrooz-soft-update-0528
+      - name: Publish and verify the optional update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=Download-Rooz-0.5.28.apk
+          sha256sum --check "$apk.sha256"
+          cat > release-notes.md <<'NOTES'
+          Update mode: optional
+
+          Optional in-app update for 0.5.27. Movies, Series, and Artists now have horizontal browse shelves. View All opens the source category's paginated list, and Back restores the original shelf position and card focus.
+
+          If you still have 0.5.20 or earlier, its legacy signing key cannot update to this release. Install 0.5.21 manually first.
+          NOTES
+          gh release create v0.5.28 "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --title "Emrooz Media v0.5.28" \
+            --notes-file release-notes.md
+          gh release download v0.5.28 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --output published.apk
+          cmp "$apk" published.apk
+          actual="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,body --jq '.tagName + " " + (.body | split("\n")[0])')"
+          [[ "$actual" == 'v0.5.28 Update mode: optional' ]]
+          printf 'Verified latest release: %s\n' "$actual"
