@@ -56,6 +56,12 @@ jobs:
                   data = res.read(2_000_000).decode('utf-8','replace')
               parser = Anchors()
               parser.feed(data)
+              title = re.search(r'<title[^>]*>([^<]{0,160})</title>',data,re.I)
+              print('DOCUMENT',path,len(data),'TITLE',title.group(1).strip() if title else '', 'LINKS',len(parser.links),
+                    'LOGIN_INPUT',bool(re.search(r'type\s*=\s*["\x27]?password',data,re.I)),
+                    'DROPDOWNS',len(re.findall('dropdown',data,re.I)))
+              for item in parser.links[:8]:
+                  print('LINK_SAMPLE',json.dumps([item['label'],urlsplit(urljoin(ORIGIN,item['href'])).path],ensure_ascii=False))
               return parser.links
 
           home = inspect('/')
