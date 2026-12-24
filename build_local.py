@@ -27,7 +27,9 @@ def main():
     parser.add_argument('--platform', type=Path, required=True)
     parser.add_argument('--tools', type=Path, required=True)
     parser.add_argument('--ecj', type=Path, help='Optional Eclipse Java compiler JAR for a JRE-only host')
-    parser.add_argument('--keystore', type=Path, required=True, help='Existing personal signing key; never generated')
+    signing = parser.add_mutually_exclusive_group(required=True)
+    signing.add_argument('--keystore', type=Path, help='Existing personal signing key; never generated')
+    signing.add_argument('--unsigned', action='store_true', help='Build an aligned APK for offline signing')
     parser.add_argument('--github-repo', default=os.environ.get('ROOZ_GITHUB_REPO', ''),
                         help='Public GitHub Releases repository, as owner/repo')
     parser.add_argument('--allowed-device', default=os.environ.get('ROOZ_ALLOWED_DEVICE', ''),
@@ -44,8 +46,8 @@ def main():
     if options.enrollment and (device or repo):
         parser.error('--enrollment cannot be combined with --allowed-device or --github-repo')
     version_code = ENROLLMENT_VERSION_CODE if options.enrollment else VERSION_CODE
-    key = options.keystore.resolve()
-    if not key.is_file():
+    key = options.keystore.resolve() if options.keystore else None
+    if key is not None and not key.is_file():
         raise SystemExit('Existing signing key was not found; refusing to generate a different update identity.')
     platform = options.platform.resolve()
     tools = options.tools.resolve()
@@ -86,6 +88,12 @@ def main():
     run(tools / 'zipalign', '-f', '-p', '4', out / 'unsigned.apk', out / 'aligned.apk')
     suffix = '-enrollment' if options.enrollment else ''
     apk = out / f'Download-Rooz-{VERSION_NAME}{suffix}.apk'
+    if options.unsigned:
+        unsigned_apk = out / f'Download-Rooz-{VERSION_NAME}{suffix}-unsigned.apk'
+        shutil.copyfile(out / 'aligned.apk', unsigned_apk)
+        run(tools / 'zipalign', '-c', '-v', '4', unsigned_apk)
+        print('Unsigned APK for offline signing:', unsigned_apk)
+        return
     signing_env = os.environ.copy()
     if 'ROOZ_KEYSTORE_PASSWORD' not in signing_env:
         signing_env['ROOZ_KEYSTORE_PASSWORD'] = getpass.getpass('Keystore password: ')
