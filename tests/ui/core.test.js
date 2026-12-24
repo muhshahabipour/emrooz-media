@@ -467,6 +467,9 @@ test('latest row opens its own detail and exposes three independent list actions
  await app.receive(0,home);
  const html=app.nodes.content.innerHTML;
  assert.equal((html.match(/data-action="card-toggle"/g)||[]).length,3);
+ assert.match(html,/data-state="favorite"[^>]*aria-pressed="true"[^>]*class="selected"/);
+ assert.match(html,/data-state="watch"[^>]*aria-pressed="false"[^>]*class=""/);
+ assert.match(html,/data-state="watched"[^>]*aria-pressed="false"[^>]*class=""/);
  assert.doesNotMatch(html,/>جزئیات</);
  assert.match(html,/data-action="page"[^>]*data-url="\/post\/film\/42\/own\/"[^>]*class="latest-open"/);
  for(const state of ['watch','favorite','watched']){
@@ -657,4 +660,14 @@ test('home prioritizes real recent streams and search stays accessible from rail
  assert.match(app.nodes.content.innerHTML,/جزئیات و پخش/);
  assert.match(app.nodes['primary-nav'].innerHTML,/data-menu="explore"[^>]*>.*جستجو/);
  app.click({action:'menu',menu:'explore'});assert.match(app.nodes.content.innerHTML,/route-advanced/);
+});
+
+test('compact rail shows a label only beside the focused menu item',async t=>{
+ const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/'});
+ const label=app.nodes['rail-label']={hidden:true,style:{},textContent:''};
+ const item={dataset:{focus:'route-home'},closest(selector){return selector==='.sidebar button'||selector==='.sidebar'?this:null;},querySelector(){return {textContent:'خانه'};},getBoundingClientRect(){return {top:60,height:50};}};
+ app.events.focusin({target:item});
+ assert.equal(label.hidden,false);assert.equal(label.textContent,'خانه');assert.equal(label.style.top,'85px');
+ app.events.focusout({target:item});assert.equal(label.hidden,true);
+ app.events.focusin({target:{dataset:{focus:'movie'},closest(){return null;}}});assert.equal(label.hidden,true);
 });

@@ -348,8 +348,22 @@ public final class ParserTest {
         JSONObject detail=parse(wrap("<div class=postMeta><h2><a href='/post/series/999/related/'>Related</a></h2></div><h2><a href='/post/series/112/two/'>Law &amp; Order (1990) سریال</a></h2>"),"https://rooz.example/post/series/112/two/").getJSONObject("detail");
         check(detail.getString("title").equals("Law & Order (1990) سریال")&&detail.getString("kind").equals("series"),"Detail heading matches current series, not another post");
     }
+    private static void catalogMembership() throws Exception {
+        JSONObject p=parse(wrap("<div class=postMeta><h3><a href='/post/film/1/one/'>One</a></h3>"
+            +"<button class='watchlist btn-outline-warning' value=1 value2=watch>Watch</button>"
+            +"<button class='watchlist btn-warning' value=1 value2=favorite>Favorite</button>"
+            +"<button class='watchlist btn-warning' value=2 value2=watched>Other</button></div>"
+            +"<div class=postMeta><h3><a href='/post/film/2/two/'>Two</a></h3></div>"
+            +"<div class=postMeta><h3><a href='/post/film/3/three/'>Three</a></h3></div>"),"https://rooz.example/");
+        JSONArray cards=p.getJSONArray("cards");
+        check(cards.getJSONObject(0).getJSONArray("lists").toString().equals("[\"favorite\"]"),"Only the selected control for the same film is active");
+        check(cards.getJSONObject(1).getJSONArray("lists").toString().equals("[\"watched\"]"),"Membership belongs to its exact post ID");
+        check(cards.getJSONObject(2).getJSONArray("lists").length()==0,"No list membership is fabricated");
+    }
+
     public static void main(String[] args) throws Exception {
         completeTitles();
+        catalogMembership();
         JSONObject completeEpisode=parse(wrap("<script>var STREAM={\"main\":{\"1\":{\"1\":{\"played\":true},\"2\":{\"played\":false}}}};</script><div class=cseason id=cseason_1><div><div class=dlbox-color>1080p</div><div class=eDbox><a href='https://media.example/e1.mkv'>قسمت ۰۱</a></div><div class=eSbox><div onclick=\"tmpURL='https://media.example/e1.mp4';\">قسمت ۰۱</div><div onclick=\"tmpURL='https://media.example/e2.mp4';\">قسمت ۰۲</div></div></div></div>"));
         check(completeEpisode.getJSONArray("sources").length()==3,"Episode download retained beside streams");
         check(completeEpisode.getJSONArray("sources").getJSONObject(0).getString("kind").equals("download"),"eDbox identifies direct episode download");

@@ -1,7 +1,7 @@
 {
-  "version": "0.5.19",
-  "blob": "aab2d33241129dd8472d55dac6b26e8cdfa51b4c",
-  "sha256": "8467d3081108e9687494ee7295f66d9ca8d34316bf9bb0a489f6ba6abc467dc3",
+  "version": "0.5.20",
+  "blob": "bab6f484b81baffb39aef90e4a0e244bf7969308",
+  "sha256": "3f895ebc1c92a7b0f28de72e1cf9ee59de95e33df8e7319258a491f616e6f212",
   "mode": "optional",
-  "notes": "Updater reliability improvements: bounded retry, official GitHub asset API fallback, longer timeouts, exact size and hash verification, detailed diagnostic codes, and certificate reading compatibility for TV firmware. Same signing key; APK signed with v1, v2 and v3. Optional release for physical-device testing."
+  "notes": "Larger Home movie posters, accurate watchlist/favorite/watched membership indicators, and an icon-only TV navigation rail with labels shown alongside focused items. Optional update for testing the 0.5.19 in-app downloader. Same signing key; APK signed with v1, v2 and v3."
 }

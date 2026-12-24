@@ -675,3 +675,21 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   .detail-poster{width:170px;height:255px}
   .detail h1,[data-theme="light"] .detail h1{font-size:29px}
 }
+
+/* TV home: larger art, explicit list membership and a compact icon-only rail. */
+:root{--rail-width:84px;--home-latest-poster-width:220px}
+.sidebar{width:var(--rail-width);min-width:var(--rail-width)}
+.sidebar button{position:relative;flex-direction:row;align-items:center;justify-content:center;min-height:53px}
+.sidebar button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+#rail-label{position:fixed;right:calc(var(--rail-width) + 10px);transform:translateY(-50%);z-index:20;pointer-events:none;border:1px solid var(--accent);border-radius:8px;background:var(--panel);color:var(--ink);padding:9px 16px;font-size:16px;line-height:1.55;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.24)}
+#rail-label[hidden]{display:none}
+.home-shelf .poster-grid{grid-auto-columns:calc((100% - 48px)/4)}
+.latest-actions button[aria-pressed="false"],.card-list-actions button[aria-pressed="false"],.watch-actions button[aria-pressed="false"]{background:var(--raised);border-color:var(--line);color:var(--muted)}
+.latest-actions button[aria-pressed="true"],.card-list-actions button[aria-pressed="true"],.watch-actions button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--action-ink)}
+.latest-actions button[aria-pressed="true"][data-state="watch"] svg,.latest-actions button[aria-pressed="true"][data-state="favorite"] svg,.card-list-actions button[aria-pressed="true"][data-state="watch"] svg,.card-list-actions button[aria-pressed="true"][data-state="favorite"] svg{fill:currentColor}
+[data-theme="light"] .latest-actions button[aria-pressed="false"],[data-theme="light"] .card-list-actions button[aria-pressed="false"],[data-theme="light"] .watch-actions button[aria-pressed="false"]{background:var(--panel);border-color:#b6a99a;color:var(--muted)}
+[data-theme="light"] .latest-actions button[aria-pressed="true"],[data-theme="light"] .card-list-actions button[aria-pressed="true"],[data-theme="light"] .watch-actions button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--action-ink)}
+@media(max-width:1000px){
+  :root{--rail-width:76px;--home-latest-poster-width:180px}
+  .home-shelf .poster-grid{grid-auto-columns:calc((100% - 32px)/3)}
+}

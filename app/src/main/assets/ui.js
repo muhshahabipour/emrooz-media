@@ -212,6 +212,17 @@
     function icons() {
       if(win.lucide&&win.lucide.createIcons)win.lucide.createIcons({attrs:{width:20,height:20,'stroke-width':1.7}});
     }
+    function railHint(target) {
+      const hint=doc.getElementById('rail-label');
+      if(!hint)return;
+      const item=target&&typeof target.closest==='function'&&target.closest('.sidebar button');
+      if(!item||typeof item.getBoundingClientRect!=='function'){hint.hidden=true;return;}
+      const text=item.querySelector('span'), rect=item.getBoundingClientRect();
+      if(!text||!rect.height){hint.hidden=true;return;}
+      hint.textContent=text.textContent;
+      hint.style.top=Math.max(24,Math.min((win.innerHeight||720)-24,rect.top+rect.height/2))+'px';
+      hint.hidden=false;
+    }
     function focusKey() { return doc.activeElement && doc.activeElement.dataset ? doc.activeElement.dataset.focus || '' : ''; }
     function focusTo(key) {
       const targets = Array.from(doc.querySelectorAll('[data-focus]'));
@@ -222,19 +233,19 @@
       if(reset)authState='unknown';
       if(state==='authenticated'||state==='guest')authState=state;
       const actions=doc.getElementById('session-actions');if(!actions)return;
-      actions.innerHTML=authState==='authenticated'?routeButton('account')+button(icon('log-out')+'خروج از حساب','logout',' data-focus="sidebar-logout"'):authState==='guest'?button(icon('user-round')+'ورود به حساب','login',' data-focus="sidebar-login"'):routeButton('account');
+      actions.innerHTML=authState==='authenticated'?routeButton('account')+button(icon('log-out')+'<span>خروج از حساب</span>','logout',' data-focus="sidebar-logout"'):authState==='guest'?button(icon('user-round')+'<span>ورود به حساب</span>','login',' data-focus="sidebar-login"'):routeButton('account');
       icons();
     }
     function applyTheme(light){
       if(doc.documentElement)doc.documentElement.setAttribute('data-theme',light?'light':'dark');
       const control=doc.getElementById('theme-mode');if(!control)return;
       control.innerHTML=icon(light?'moon':'sun')+'<span>'+(light?'تم تیره':'تم روشن')+'</span>';
-      control.setAttribute('aria-label','تم روشن');control.setAttribute('aria-pressed',String(light));icons();
+      control.setAttribute('aria-label','تم روشن');control.setAttribute('aria-pressed',String(light));icons();railHint(doc.activeElement);
     }
     function inputChanged(info){
       cursorEnabled=!!(info&&info.cursor);
       const control=doc.getElementById('input-mode');if(!control)return;
-      const enabled=!!(info&&info.cursor);control.innerHTML=icon('mouse-pointer-2')+'<span>'+(enabled?'نشانگر روشن':'نشانگر مجازی')+'</span>';control.setAttribute('aria-pressed',String(enabled));icons();
+      const enabled=!!(info&&info.cursor);control.innerHTML=icon('mouse-pointer-2')+'<span>'+(enabled?'نشانگر روشن':'نشانگر مجازی')+'</span>';control.setAttribute('aria-pressed',String(enabled));icons();railHint(doc.activeElement);
     }
     function showStatus(message, kind, retry, external, auth, owner) {
       statusOwner = owner || 'action'; retryAction = retry || null;
@@ -732,7 +743,12 @@
       else if(event.key==='ArrowRight'&&!sidebar){event.preventDefault();focusTo(lastSidebarFocus);}
 
     });
-    doc.addEventListener('focusin', event => { const target=event.target;if(target&&target.dataset&&target.dataset.focus){if(typeof target.closest==='function'&&target.closest('.sidebar'))lastSidebarFocus=target.dataset.focus;else lastContentFocus=target.dataset.focus;} if(editing&&event.target!==editing){editing.removeAttribute('data-editing');editing=null;} });
+    doc.addEventListener('focusin', event => { const target=event.target;railHint(target);if(target&&target.dataset&&target.dataset.focus){if(typeof target.closest==='function'&&target.closest('.sidebar'))lastSidebarFocus=target.dataset.focus;else lastContentFocus=target.dataset.focus;} if(editing&&event.target!==editing){editing.removeAttribute('data-editing');editing=null;} });
+    doc.addEventListener('focusout',()=>railHint(null));
+    doc.addEventListener('mouseover',event=>{if(event.target&&event.target.closest&&event.target.closest('.sidebar button'))railHint(event.target);});
+    doc.addEventListener('mouseout',event=>{if(event.target&&event.target.closest&&event.target.closest('.sidebar button'))railHint(event.relatedTarget&&event.relatedTarget.closest&&event.relatedTarget.closest('.sidebar button')?event.relatedTarget:doc.activeElement);});
+    doc.addEventListener('scroll',event=>{if(event.target&&event.target.matches&&event.target.matches('.sidebar'))railHint(doc.activeElement);},true);
+    if(win.addEventListener)win.addEventListener('resize',()=>railHint(doc.activeElement));
     applyTheme(Boolean(doc.documentElement&&doc.documentElement.getAttribute('data-theme')==='light'));
     updateSession('unknown',true);icons();navigate('/',{replace:true});
     win.RoozApp.ready=true;

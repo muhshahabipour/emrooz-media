@@ -178,7 +178,26 @@ public final class SiteParser {
                     boolean present=false;for(int i=0;i<memberships.length();i++)if(state.equals(memberships.optString(i)))present=true;if(!present)memberships.put(state);
                 }}
             }
-            for(JSONObject card:found.values())cards.put(card);
+            // The catalog's three controls carry the same membership state as detail pages.
+            Map<String, Set<String>> selectedLists = new LinkedHashMap<String, Set<String>>();
+            for (Element control : main.select(".watchlist[value][value2]")) {
+                String itemId=control.attr("value"), state=control.attr("value2");
+                if(itemId.isEmpty()||!(state.equals("watch")||state.equals("favorite")||state.equals("watched"))||!control.hasClass("btn-warning"))continue;
+                if(!selectedLists.containsKey(itemId))selectedLists.put(itemId,new LinkedHashSet<String>());
+                selectedLists.get(itemId).add(state);
+            }
+            for(JSONObject card:found.values()){
+                Set<String> selected=selectedLists.get(card.optString("id"));
+                if(selected!=null){
+                    JSONArray members=card.getJSONArray("lists");
+                    for(String state:selected){
+                        boolean present=false;
+                        for(int i=0;i<members.length();i++)if(state.equals(members.optString(i)))present=true;
+                        if(!present)members.put(state);
+                    }
+                }
+                cards.put(card);
+            }
             parseHome(found);
             result.put("watchlist",new JSONObject().put("available",main.selectFirst("#filmList,#seriesList,.btnFilterType")!=null));
         }
