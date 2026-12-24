@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     static final String LOCAL="https://appassets.androidplatform.net/";
     static final int AUTH=10,FILE=11,DOWNLOAD_PERMISSION=12,NOTIFICATION_PERMISSION=13,PLAYER=14;
     private static final long WEB_STARTUP_TIMEOUT=15000;
+    private static final long EXIT_BACK_WINDOW_MS=2000;
     private final Handler startupHandler=new Handler(Looper.getMainLooper());
     private final Runnable startupTimeout=()->showWebViewError("WV-TIMEOUT");
     private final Runnable startupProbe=this::checkWorkspaceReady;
@@ -39,6 +40,8 @@ public final class MainActivity extends Activity {
     private String webViewVersion;
     private GithubUpdate updates;
     private AlertDialog activeDialog;
+    private Toast exitToast;
+    private long lastExitBack=-1;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         RoozApplication.secure(getWindow());
@@ -401,18 +404,47 @@ public final class MainActivity extends Activity {
     }
     private void notifyInputMode(){if(ui!=null)ui.evaluateJavascript("window.RoozApp&&window.RoozApp.inputChanged({cursor:"+(cursor!=null&&cursor.enabled())+"})",null);}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getKeyCode()!=KeyEvent.KEYCODE_BACK)clearExitToast();
         if(cursor!=null&&cursor.handle(e))return true;
         if(ui!=null&&ui.hasFocus()&&e.getKeyCode()==KeyEvent.KEYCODE_DPAD_CENTER)return ui.dispatchKeyEvent(new KeyEvent(e.getDownTime(),e.getEventTime(),e.getAction(),KeyEvent.KEYCODE_ENTER,e.getRepeatCount()));
         return super.dispatchKeyEvent(e);
     }
     @Override public void onBackPressed(){
         if(ui==null){finish();return;}
-        ui.evaluateJavascript("window.RoozApp ? window.RoozApp.back() : false",result->{if(!"true".equals(result))showCursorDialog(dialogBuilder().setMessage("از امروز مدیا خارج می‌شوی؟").setNegativeButton("ادامه",null).setPositiveButton("خروج",(d,w)->finish()));});
+        WebView current=ui;
+        current.evaluateJavascript("window.RoozApp ? window.RoozApp.back() : false",handled -> {
+            if(!foreground||current!=ui||isFinishing()||isDestroyed())return;
+            if(!"false".equals(handled)){
+                clearExitToast();
+                return;
+            }
+
+            long now=SystemClock.elapsedRealtime();
+            if(lastExitBack>=0&&now-lastExitBack<=EXIT_BACK_WINDOW_MS){
+                clearExitToast();
+                finish();
+                return;
+            }
+
+            clearExitToast();
+            lastExitBack=now;
+            exitToast=Toast.makeText(this,"برای خروج، دوباره دکمهٔ بازگشت را بزنید.",Toast.LENGTH_SHORT);
+            exitToast.show();
+        });
+    }
+
+    private void clearExitToast(){
+        lastExitBack=-1;
+        if(exitToast!=null){
+            exitToast.cancel();
+            exitToast=null;
+        }
     }
     @SuppressWarnings("deprecation") private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
     @Override protected void onPause(){
         foreground=false;
+        clearExitToast();
         startupHandler.removeCallbacks(startupProbe);
         startupHandler.removeCallbacks(startupTimeout);
         if(updates!=null)updates.pause();
