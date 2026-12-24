@@ -724,8 +724,7 @@ test('TV catalog opens a shelf collection, uses its pagination, and Back returns
   await app.receive(2,{url:'/archive/new-series/2/',cards:[{kind:'series',id:'9',url:'/post/series/9/',title:'Series Two'}]});
   assert.match(app.nodes.content.innerHTML,/Series Two/);
   assert.equal(app.win.RoozApp.back(),true);
-  await app.receive(3,{url:'/archive/new-series/',cards:[]});
-  assert.equal(app.win.RoozApp.back(),true);
   await Promise.resolve();await Promise.resolve();
+  assert.equal(app.sent.length,3,'Back does not reload earlier collection pages');
   assert.match(app.nodes.content.innerHTML,/data-shelf-rail="series-new"/);
 });

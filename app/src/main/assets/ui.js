@@ -839,7 +839,11 @@
         const shelf=browseShelves(page.tvHub,browseLinks).find(item=>item.id===target.dataset.collection);
         if(shelf)navigate(shelf.url,{collection:shelf});
       }
-      else if(action==='page')navigate(target.dataset.url,(target.dataset.focus||'').startsWith('pagination-')?{catalogKind:catalogView,searchView,collection:collectionView}:{});
+      else if(action==='page'){
+        const paginating=(target.dataset.focus||'').startsWith('pagination-');
+        const options=paginating?{catalogKind:catalogView,searchView,collection:collectionView,replace:Boolean(collectionView)}:{};
+        navigate(target.dataset.url,options);
+      }
       else if(action==='catalog-layout'){if(['grid','list'].includes(target.dataset.layout)){catalogLayout=target.dataset.layout;render(target.dataset.focus);}}
       else if(action==='hero-step')moveHero(heroIndex+Number(target.dataset.direction),target.dataset.focus);
       else if(action==='hero-dot')moveHero(Number(target.dataset.index),target.dataset.focus);
