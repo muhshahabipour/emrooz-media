@@ -1,6 +1,5 @@
 package com.personal.rozplaytv;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -37,8 +36,8 @@ final class GithubUpdate {
     private boolean foreground,closed,checking,downloading;
     private long nextCheck;
     private GithubRelease requiredRelease;
-    private AlertDialog prompt;
-    private AlertDialog optionalPrompt;
+    private UpdatePrompt prompt;
+    private UpdatePrompt optionalPrompt;
     private GithubRelease optionalRelease;
     private String deferredVersion;
     private String preflightFailure="";
@@ -231,43 +230,32 @@ final class GithubUpdate {
         if(prompt!=null||activity.isFinishing()||activity.isDestroyed())return;
         if(optionalPrompt!=null)optionalPrompt.dismiss();
         GithubRelease release=requiredRelease;
-        AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
-            .setTitle("به‌روزرسانی لازم است")
-            .setMessage("نسخهٔ "+release.version+" بررسی شد. برای ادامه، نسخهٔ جدید را نصب کن.")
-            .setPositiveButton("به‌روزرسانی",null)
-            .setNegativeButton("خروج",(d,w)->activity.finish())
-            .setCancelable(false).create();
+        UpdatePrompt dialog=new UpdatePrompt(activity,release.version,true);
+        dialog.setState("آمادهٔ نصب","برای ادامه، نسخهٔ جدید را نصب کن.",false,"به‌روزرسانی");
         prompt=dialog;
-        RoozApplication.secure(dialog.getWindow());
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->installUpdate(release,dialog));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+        dialog.show(()->installUpdate(release,dialog),activity::finish,null);
     }
 
     private void offerInstall(){
         GithubRelease release=optionalRelease;
         if(release==null||release.version.equals(deferredVersion)||optionalPrompt!=null||
                 activity.isFinishing()||activity.isDestroyed())return;
-        AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
-            .setTitle("نسخهٔ جدید موجود است")
-            .setMessage(preflightFailure.isEmpty()?"نسخهٔ "+release.version+" در GitHub موجود است. می‌توانی بعداً به‌روزرسانی کنی.":failureMessage(preflightFailure))
-            .setPositiveButton("به‌روزرسانی",null)
-            .setNegativeButton("بعداً",(d,w)->deferredVersion=release.version)
-            .setOnCancelListener(d->deferredVersion=release.version)
-            .create();
+        UpdatePrompt dialog=new UpdatePrompt(activity,release.version,false);
+        if(preflightFailure.isEmpty()){
+            dialog.setState("آمادهٔ دریافت","می‌توانی حالا به‌روزرسانی کنی یا بعداً برگردی.",false,"به‌روزرسانی");
+        }else{
+            dialog.setState("بررسی نسخه کامل نشد",failureMessage(preflightFailure),false,"تلاش دوباره");
+        }
         optionalPrompt=dialog;
-        dialog.setOnDismissListener(d->optionalPrompt=null);
-        RoozApplication.secure(dialog.getWindow());
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->installUpdate(release,dialog));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+        dialog.onDismiss(()->optionalPrompt=null);
+        Runnable defer=()->deferredVersion=release.version;
+        dialog.show(()->installUpdate(release,dialog),defer,defer);
     }
 
-    private void installUpdate(GithubRelease release,AlertDialog dialog){
+    private void installUpdate(GithubRelease release,UpdatePrompt dialog){
         if(downloading||closed)return;
         downloading=true;
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        dialog.setMessage("در حال دریافت و بررسی نسخهٔ "+release.version+"…");
+        dialog.setState("در حال دریافت","پس از دریافت، امضای نسخه بررسی می‌شود.",true,"در حال دریافت…");
         new Thread(()->{
             File apk=null;String error="";
             try{
@@ -279,22 +267,23 @@ final class GithubUpdate {
             handler.post(()->{
                 downloading=false;
                 if(closed||!dialog.isShowing()||activity.isFinishing()||activity.isDestroyed())return;
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 if(ready==null){
-                    dialog.setMessage(failureMessage(failure));
+                    dialog.setState("به‌روزرسانی انجام نشد",failureMessage(failure),false,"تلاش دوباره");
                     return;
                 }
                 if(release.required){requiredRelease=release;preflightFailure="";}
-                dialog.setMessage("نسخهٔ "+release.version+" دریافت و امضای آن تأیید شد. نصب را در پنجرهٔ رسمی اندروید تأیید کن.");
+                dialog.setState("امضا تأیید شد","نصب را در پنجرهٔ رسمی اندروید تأیید کن.",false,"ادامهٔ نصب");
                 if(foreground)launchInstaller(ready,dialog);
             });
         },"Emrooz update download").start();
     }
 
-    private void launchInstaller(File apk,AlertDialog dialog){
+    private void launchInstaller(File apk,UpdatePrompt dialog){
         try{
             if(!packages.canRequestPackageInstalls()){
-                dialog.setMessage("اندروید برای نصب از این برنامه اجازه می‌خواهد. پس از تأیید مجوز، برگرد و دوباره به‌روزرسانی را بزن.");
+                dialog.setState("مجوز نصب لازم است",
+                    "در تنظیمات اندروید مجوز نصب را تأیید کن، سپس برگرد و ادامهٔ نصب را بزن.",
+                    false,"ادامهٔ نصب");
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName())));
                 return;
             }
@@ -302,7 +291,9 @@ final class GithubUpdate {
             activity.startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE,uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         }catch(RuntimeException unavailable){
-            dialog.setMessage("نصب‌کنندهٔ اندروید در دسترس نیست یا نصب توسط دستگاه مجاز نیست.");
+            dialog.setState("نصب آغاز نشد",
+                "نصب‌کنندهٔ اندروید در دسترس نیست یا دستگاه اجازهٔ نصب نمی‌دهد.",
+                false,"تلاش دوباره");
         }
     }
 }

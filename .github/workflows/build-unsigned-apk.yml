@@ -3,7 +3,11 @@ name: Build unsigned Android TV APK
 "on":
   push:
     branches: [main]
-    paths: [.github/workflows/build-unsigned-apk.yml, build_local.py]
+    paths:
+      - .github/workflows/build-unsigned-apk.yml
+      - build_local.py
+      - app/src/main/java/com/personal/rozplaytv/GithubUpdate.java
+      - app/src/main/java/com/personal/rozplaytv/UpdatePrompt.java
   workflow_dispatch:
 
 permissions:
