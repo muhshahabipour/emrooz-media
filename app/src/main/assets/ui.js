@@ -125,6 +125,79 @@
     }catch(_){}
     return '';
   }
+
+  const hubRoutes = {films:'/tv-catalog/films/',series:'/tv-catalog/series/',artists:'/tv-catalog/artists/'};
+  const hubShelves = {
+    films:[
+      ['new','فیلم‌های جدید',[], '/archive/category/new-films/'],
+      ['top','فیلم‌های برتر',[], '/page/top-films/'],
+      ['featured','فیلم‌های برگزیده'],
+      ['categories','دسته‌بندی',['دسته بندی فیلم ها','دسته بندی ها'],'/page/film-categories/','links'],
+      ['animation','کارتون و انیمیشن'],
+      ['anime','فیلم‌های انیمه',['انیمه های سینمایی']],
+      ['three-d','فیلم‌های سه بعدی',['فیلم های 3 بعدی']],
+      ['iranian','فیلم‌های ایرانی'],
+      ['short','فیلم‌های کوتاه ایرانی'],
+      ['classic','فیلم‌های ایرانی قدیمی',['فیلم های قدیمی ایرانی']],
+      ['dubbed','فیلم‌های دوبله فارسی'],
+      ['kids','مناسب کودکان',['فیلم های مناسب کودکان']],
+      ['box-office','باکس آفیس',['باکس افیس']]
+    ],
+    series:[
+      ['new','سریال‌های جدید'],
+      ['updated','سریال‌های به‌روز‌شده',['سریال های بروز شده','سریال های به روز شده']],
+      ['top','سریال‌های برتر'],
+      ['popular','سریال‌های محبوب'],
+      ['mini','مینی سریال',['مینی سریال ها']],
+      ['finished','سریال‌های به اتمام رسیده',['سریال های تمام شده']],
+      ['anime','سریال‌های انیمه'],
+      ['iranian','سریال‌های ایرانی'],
+      ['dubbed','سریال‌های دوبله فارسی'],
+      ['channels','لیست کانال‌ها',['کانال ها'],'/page/channels/','links']
+    ],
+    artists:[
+      ['directors','برترین کارگردان‌ها',['بهترین کارگردان ها','برترین کارگردانان'],'/archive/playlist/show/best-movie-directors-of-all-time/'],
+      ['actors','۱۰۰ بازیگر برتر مرد',['100 بازیگر برتر مرد']],
+      ['actresses','۵۰ بازیگر برتر زن',['50 بازیگر برتر زن']]
+    ]
+  };
+  function catalogLabel(value){
+    return str(value).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+      .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16))
+      .replace(/[\s‌‍‐‑–-]+/g,'').trim();
+  }
+  function officialBrowseUrl(value){
+    const raw=safePageUrl(value);
+    if(!raw)return '';
+    try{
+      const url=new URL(raw,'https://jack.steve-mcqueen.com');
+      return url.origin==='https://jack.steve-mcqueen.com'&&/^\/(?:archive|page|channels|boxoffice|box-office)(?:\/|$)/i.test(url.pathname)
+        ?raw:'';
+    }catch(_){return '';}
+  }
+  function browseShelves(group,links){
+    const official=new Map();
+    for(const link of list(links)){
+      if(!link)continue;
+      const title=catalogLabel(link.title),url=officialBrowseUrl(link.url);
+      if(title&&url&&!official.has(title))official.set(title,url);
+    }
+    const seen=new Set(), shelves=[];
+    for(const [id,title,aliases=[],fallback='',type='cards'] of hubShelves[group]||[]){
+      const url=[title,...aliases].map(label=>official.get(catalogLabel(label))).find(Boolean)||fallback;
+      if(url&&!seen.has(url)){
+        seen.add(url);
+        shelves.push({id:group+'-'+id,title,url,group,type});
+      }
+    }
+    if(group==='series'&&!shelves.some(s=>s.id==='series-new')){
+      if(!seen.has('/archive/series/')){
+        shelves.unshift({id:'series-all',title:'همهٔ سریال‌ها',url:'/archive/series/',group,type:'cards'});
+      }
+    }
+    return shelves;
+  }
+
   function explicitSearch(url) {
     try{return /^\/search(?:\/|$)|^\/archive\/advancedSearch(?:\/|$)/i.test(new URL(url,'https://app.local').pathname);}catch(_){return false;}
   }
@@ -156,7 +229,9 @@
       win.RoozNative.request(message);
     });
     let authState='unknown',logoutPending=false,lastContentFocus='',lastSidebarFocus='route-home';
-    let catalogView='', searchView=false, catalogLayout='grid';
+    let catalogView='', searchView=false, catalogLayout='grid', collectionView=null;
+    let browseLinks=[], shelfObserver=null;
+    const shelfCache=new Map();
     let page = null, currentUrl = '/', localMenu = '', menuFocus = '', menuScroll = 0, retryAction = null, editing = null;
     const clickedSubmitters = new WeakMap();
     let loading = false, mutation = false, activeMutation = null, viewGeneration = 0, statusOwner = '';
@@ -181,8 +256,8 @@
       }
     });
     const routes = {
-      home:['خانه','/','house'], films:['فیلم‌ها','/archive/category/new-films/','clapperboard'],
-      series:['سریال‌ها','/archive/series/','tv'], advanced:['جستجوی پیشرفته','/archive/advancedSearch/','sliders-horizontal'],
+      home:['خانه','/','house'], films:['فیلم‌ها',hubRoutes.films,'clapperboard'],
+      series:['سریال‌ها',hubRoutes.series,'tv'], artists:['هنرمندان',hubRoutes.artists,'users-round'], advanced:['جستجوی پیشرفته','/archive/advancedSearch/','sliders-horizontal'],
       lists:['لیست‌های من','/user/watchlist/','bookmark'], updates:['به‌روزرسانی لیست‌ها','/user/watchlist/updates/','bell'],
       categories:['دسته‌بندی‌ها','/page/film-categories/','layout-grid'], top:['فیلم‌های برتر','/page/top-films/','trophy'],
       awards:['جوایز و مراسم','/awards/','award'], channels:['کانال‌ها','/page/channels/','radio'],
@@ -201,7 +276,7 @@
       const route = routes[key]; return button(icon(route[2]) + '<span>' + e(route[0]) + '</span>', 'route', ' data-route="' + key + '" data-focus="route-' + key + '"', classes);
     }
     doc.getElementById('primary-nav').innerHTML = routeButton('home') +
-      button(icon('search') + '<span>جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') + ['films','series','lists'].map(key => routeButton(key)).join('');
+      button(icon('search') + '<span>جستجو</span>','menu',' data-menu="explore" data-focus="menu-explore"') + ['films','series','artists','lists'].map(key => routeButton(key)).join('');
     const settingsNav=doc.getElementById('settings-nav');
     if(settingsNav)settingsNav.innerHTML=button(icon('settings')+'<span>تنظیمات</span>','menu',' data-menu="settings" data-focus="menu-settings"');
     function setView(view){
@@ -259,23 +334,36 @@
     function mutationRetry(record) {
       return record.action === 'submit' ? () => {clearStatus();focusTo(record.focus);} : () => mutate(record.action,record.payload,record.focus);
     }
-    function entry() { return {url:currentUrl,catalogKind:catalogView,searchView, focus:focusKey(),scroll:content.scrollTop}; }
+    function entry(){
+      const railScroll={};
+      if(page&&page.tvHub)for(const rail of content.querySelectorAll('[data-shelf-rail]')){
+        railScroll[rail.dataset.shelfRail]=rail.scrollLeft;
+      }
+      return {url:currentUrl,catalogKind:catalogView,searchView,collection:collectionView,
+        focus:focusKey(),scroll:content.scrollTop,railScroll};
+    }
+    function stopShelfPreviews(){
+      if(shelfObserver)shelfObserver.disconnect();
+      shelfObserver=null;
+    }
     async function navigate(url, options) {
       options = options || {}; const valid = safePageUrl(url);
       if (!valid) { showError(new Error('نشانی این صفحه معتبر نیست.')); return; }
       authReturnTarget=null;
-      const nextCatalog=options.catalogKind!==undefined?options.catalogKind:catalogKind(valid);
-      const nextSearch=!nextCatalog&&(options.searchView!==undefined?options.searchView:options.search!=null||!!options.advancedForm||explicitSearch(valid));
+      const hub=Object.keys(hubRoutes).find(group=>hubRoutes[group]===valid);
+      const nextCollection=options.collection||null;
+      const nextCatalog=hub||nextCollection?'':options.catalogKind!==undefined?options.catalogKind:catalogKind(valid);
+      const nextSearch=!hub&&!nextCollection&&!nextCatalog&&(options.searchView!==undefined?options.searchView:options.search!=null||!!options.advancedForm||explicitSearch(valid));
       const retainedFilter=options.keepSourceFilter?Object.assign({},filter):null;
       const token = nav.begin(), previous = page ? entry() : null;
       ++viewGeneration;retireMutation();
       const reconcile=activeMutation&&activeMutation.retired&&activeMutation.url===valid?activeMutation:null;
-      queuePoller.stop(); editing = null; loading = true; localMenu = ''; clearStatus();
+      stopShelfPreviews();queuePoller.stop(); editing = null; loading = true; localMenu = ''; clearStatus();
       setView(isHomeUrl(valid)&&!options.search&&!nextCatalog?'home':'browse');
       content.innerHTML=loadingSkeleton(valid,!!nextCatalog||options.search!=null||!!options.advancedForm);content.scrollTop=0;content.setAttribute('aria-busy','true');
       try {
         if(reconcile){await reconcile.finished;if(!nav.current(token))return;}
-        let data = options.advancedForm ? await client.request('submit',options.advancedForm) :
+        let data = hub ? {url:valid,tvHub:hub} : options.advancedForm ? await client.request('submit',options.advancedForm) :
           await client.request(options.search != null ? 'search' : 'page', options.search != null ? {query:options.search} : {url:valid});
         if (!nav.current(token)) return;
         // A catalog can be served by the same endpoint as advanced search.
@@ -288,17 +376,25 @@
         if (!data || typeof data !== 'object') throw new Error('پاسخ صفحه قابل نمایش نیست.');
         if (!options.replace && previous) nav.push(previous);
         if(reconcile&&activeMutation===reconcile)activeMutation=null;
-        updateSession(data.authState);currentUrl = safePageUrl(data.url) || valid; page = data; catalogView=nextCatalog;searchView=nextSearch; fileSelections.clear(); sourceOpen=Object.create(null);sourceSamples=Object.create(null);sourceSubtitleOpen=Object.create(null); filter = {season:'',quality:'',language:''};
+        if(list(data.browseLinks).length)browseLinks=data.browseLinks;
+        if(hub&&!browseLinks.length){
+          try{
+            const home=await client.request('page',{url:'/'});
+            if(!nav.current(token))return;
+            browseLinks=list(home&&home.browseLinks);
+          }catch(_){if(!nav.current(token))return;}
+        }
+        updateSession(data.authState);currentUrl = hub?valid:safePageUrl(data.url) || valid; page = data; catalogView=nextCatalog;searchView=nextSearch;collectionView=nextCollection; fileSelections.clear(); sourceOpen=Object.create(null);sourceSamples=Object.create(null);sourceSubtitleOpen=Object.create(null); filter = {season:'',quality:'',language:''};
         if(retainedFilter)filter=retainedFilter;
         else if(data.detail&&data.detail.kind==='series'&&list(data.seasons).length){const selected=list(data.seasons).find(s=>s.selected)||data.seasons[0];filter.season=str(selected.id);}
-        loading = false; mutation = false; clearStatus(); render(options.focus);resolveMissingTitles(data);
+        loading = false; mutation = false; clearStatus(); render(options.focus,options.railScroll);if(!hub)resolveMissingTitles(data);
         if (options.scroll != null) content.scrollTop = options.scroll;
         if(reconcile&&reconcile.error)showError(reconcile.error,mutationRetry(reconcile));
         return token;
       } catch (error) {
         if (!nav.current(token)) return;
         loading = false; content.setAttribute('aria-busy','false');
-        if(page){render(previous&&previous.focus);if(previous)content.scrollTop=previous.scroll;}
+        if(page){render(previous&&previous.focus,previous&&previous.railScroll);if(previous)content.scrollTop=previous.scroll;}
         else content.innerHTML = '<section class="empty"><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
         if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,catalogKind:nextCatalog,searchView:nextSearch,menu:''};
         showError(error, () => navigate(valid, options)); icons();
@@ -482,16 +578,100 @@
         return button(e(link.title)+icon(external?'arrow-up-right':'chevron-left'),external?'external':'page',' data-url="'+e(url)+'" data-focus="link-'+index+'"',link.danger?'danger':'');
       }).join('')+'</div></section>';
     }
-    function render(focus) {
-      ++viewGeneration;queuePoller.stop(); editing=null; localMenu=''; returnToSettings=false;const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
+
+    function previewMarkup(shelf,data){
+      const ids=new Set();
+      const items=(shelf.type==='links'?list(data.links):list(data.cards)).filter(item=>{
+        if(!item||!safePageUrl(item.url)||!item.title||ids.has(item.url))return false;
+        if(shelf.type==='links'&&!officialBrowseUrl(item.url)&&item.kind==='external')return false;
+        if(shelf.group==='artists'&&item.kind!=='person')return false;
+        ids.add(item.url);return true;
+      }).slice(0,10);
+      if(!items.length)return '<p class="muted hub-row-message">پیش‌نمایش موجود نیست.</p>';
+      return items.map((item,index)=>{
+        const id=shelf.id+'-item-'+index;
+        const artwork=shelf.type==='links' ? icon('layout-grid') :
+          '<div class="poster-wrap">'+poster(item.image,item.title,'poster')+'</div>';
+        return button(artwork+'<span class="card-title" dir="auto">'+e(item.title)+'</span>',
+          'page',' data-url="'+e(safePageUrl(item.url))+'" data-focus="'+e(id)+'"','poster-card hub-card');
+      }).join('');
+    }
+    function renderHub(group,focus,railScroll){
+      const shelves=browseShelves(group,browseLinks);
+      const title=routes[group][0];
+      setView('browse');
+      content.innerHTML='<header class="page-heading"><h1>'+e(title)+'</h1></header>'+
+        shelves.map(shelf=>{
+          const data=shelfCache.get(shelf.url);
+          const all=button('<span>نمایش همه</span>'+icon('chevron-left'),'collection',
+            ' data-url="'+e(shelf.url)+'" data-collection="'+e(shelf.id)+'" data-focus="all-'+e(shelf.id)+'" aria-label="'+
+            e('نمایش همه: '+shelf.title)+'"','shelf-more');
+          return '<section class="hub-shelf'+(group==='artists'?' hub-people':'')+
+            (shelf.type==='links'?' hub-link-shelf':'')+'"><div class="section-heading"><h2>'+e(shelf.title)+'</h2>'+all+
+            '</div><div class="hub-rail" data-shelf-rail="'+e(shelf.id)+'"'+
+            (data?'':' data-hub-preview="true" aria-busy="true"')+'>'+
+            (data?previewMarkup(shelf,data):'<div aria-hidden="true" class="hub-placeholder"></div>')+'</div></section>';
+        }).join('');
+      content.scrollTop=0;content.setAttribute('aria-busy','false');
+      if(railScroll)for(const rail of content.querySelectorAll('[data-shelf-rail]')){
+        if(railScroll[rail.dataset.shelfRail]!=null)rail.scrollLeft=railScroll[rail.dataset.shelfRail];
+      }
+      icons();updateNav();focusTo(focus);
+      const generation=viewGeneration;
+      const pending=[];
+      let active=false;
+      async function loadNext(){
+        if(active||!pending.length||generation!==viewGeneration)return;
+        active=true;
+        const rail=pending.shift();
+        const shelf=shelves.find(item=>item.id===rail.dataset.shelfRail);
+        try{
+          if(!shelf)return;
+          let data=shelfCache.get(shelf.url);
+          if(!data){
+            data=await client.request('page',{url:shelf.url});
+            if(data&&!data.requiresLogin)shelfCache.set(shelf.url,data);
+          }
+          if(generation!==viewGeneration)return;
+          rail.innerHTML=previewMarkup(shelf,data||{});
+          icons();
+        }catch(_){
+          if(generation===viewGeneration)rail.innerHTML='<p class="muted hub-row-message">پیش‌نمایش دریافت نشد.</p>';
+        }finally{
+          if(generation===viewGeneration)rail.setAttribute('aria-busy','false');
+          active=false;loadNext();
+        }
+      }
+      const rails=Array.from(content.querySelectorAll('[data-hub-preview]'));
+      if(!rails.length)return;
+      if(typeof win.IntersectionObserver==='function'){
+        shelfObserver=new win.IntersectionObserver(entries=>{
+          if(generation!==viewGeneration)return;
+          for(const row of entries)if(row.isIntersecting){
+            shelfObserver.unobserve(row.target);pending.push(row.target);
+          }
+          loadNext();
+        },{root:content,rootMargin:'220px 0px'});
+        rails.forEach(rail=>shelfObserver.observe(rail));
+      }else{
+        pending.push(...rails);
+        loadNext();
+      }
+    }
+    function render(focus,railScroll) {
+      ++viewGeneration;stopShelfPreviews();queuePoller.stop(); editing=null; localMenu=''; returnToSettings=false;
+      if(page.tvHub){renderHub(page.tvHub,focus,railScroll);return;}
+      const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
       const hasDetail=!!detail.title,isWatchlist=!!(page.watchlist&&page.watchlist.available),sections=list(page.sections),hasHome=list(page.featured).length>0||sections.length>0;
       setView(hasHome&&!hasDetail&&!isWatchlist&&!catalogView?'home':hasDetail?'detail':'browse');
-      const advanced=!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
+      const advanced=!collectionView&&!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
       const displayCards=isWatchlist?watchlistCards(cards,watchlistSelection.kind,watchlistSelection.state):catalogView?cards.filter(c=>c.kind===catalogView):cards;
       const latest=displayCards.filter(card=>card.catalog===true);
       let results;
       const catalogLabel=catalogView==='film'?'فیلم‌ها':'سریال‌ها';
-      if(catalogView&&!hasDetail){
+      if(collectionView&&!hasDetail){
+        results=displayCards.length?renderCards(displayCards,{title:'عناوین'}):'';
+      }else if(catalogView&&!hasDetail){
         results=renderBrowse(displayCards,catalogLabel);
       }else if(advanced){
         if(displayCards.length)results=renderBrowse(displayCards,'نتایج جستجو');
@@ -503,7 +683,7 @@
       }
       content.innerHTML=(page.requiresLogin?'<section class="login-panel panel"><div>'+icon('user-round')+'<h2>ورود به حساب کاربری</h2><p>برای دسترسی به این بخش، وارد حساب خود شوید.</p></div>'+button('ورود به حساب','login',' data-focus="content-login"','primary')+'</section>':'')+
         list(page.messages).map(message=>'<div class="site-message '+(message.type==='error'?'error':'')+'">'+e(message.text)+'</div>').join('')+
-        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><h1>'+e(catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
+        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><h1>'+e(collectionView?collectionView.title:catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
         (advanced?renderForms(forms,true):'')+
         (hasDetail?'<section class="sources"><div class="section-heading"><h2>لینک‌های دانلود و پخش</h2></div>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
@@ -518,7 +698,7 @@
       let path='';try{path=new URL(currentUrl,'https://app.local').pathname;}catch(_){}
       doc.querySelectorAll('[data-route]').forEach(el=>{
         const route=routes[el.dataset.route],key=el.dataset.route;
-        const same=!localMenu&&route&&(catalogView?key===(catalogView==='film'?'films':'series'):path===route[1]);
+        const same=!localMenu&&route&&(collectionView?key===collectionView.group:catalogView?key===(catalogView==='film'?'films':'series'):path===route[1]);
         el.classList.toggle('selected',!!same);
         if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
       });
@@ -621,7 +801,7 @@
       if(returnToSettings&&(localMenu==='account'||localMenu==='downloads')){showMenu('settings',localMenu==='account'?'menu-account':'downloads');return true;}
       if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll,catalogKind:catalogView,searchView});}else navigate('/',{replace:true});return true;}
       const previous=nav.back();
-      if(previous){navigate(previous.url,{replace:true,focus:previous.focus,scroll:previous.scroll,catalogKind:previous.catalogKind,searchView:previous.searchView});return true;}
+      if(previous){navigate(previous.url,{...previous,replace:true});return true;}
       return false;
     }
     async function beginLogin(target){
@@ -655,7 +835,11 @@
       else if(action==='input-mode')simpleAction('inputMode',{},target,inputChanged);
       else if(action==='read-page'){editing=null;content.focus();clearStatus();}
       else if(action==='route')navigate(routes[target.dataset.route][1]);
-      else if(action==='page')navigate(target.dataset.url,(target.dataset.focus||'').startsWith('pagination-')?{catalogKind:catalogView,searchView}:{});
+      else if(action==='collection'&&page&&page.tvHub){
+        const shelf=browseShelves(page.tvHub,browseLinks).find(item=>item.id===target.dataset.collection);
+        if(shelf)navigate(shelf.url,{collection:shelf});
+      }
+      else if(action==='page')navigate(target.dataset.url,(target.dataset.focus||'').startsWith('pagination-')?{catalogKind:catalogView,searchView,collection:collectionView}:{});
       else if(action==='catalog-layout'){if(['grid','list'].includes(target.dataset.layout)){catalogLayout=target.dataset.layout;render(target.dataset.focus);}}
       else if(action==='hero-step')moveHero(heroIndex+Number(target.dataset.direction),target.dataset.focus);
       else if(action==='hero-dot')moveHero(Number(target.dataset.index),target.dataset.focus);
@@ -774,5 +958,5 @@
     updateSession('unknown',true);icons();navigate('/',{replace:true});
     win.RoozApp.ready=true;
   }
-  return {directionalTarget,watchlistLinks,watchlistCards,escapeHtml,httpsUrl,safePageUrl,imageUrl,safeSourceColor,sourceWatched,sourceAction,serializeFields,chosenSubmitter,createClient,createViewPoller,createNavigation,mount};
+  return {directionalTarget,browseShelves,watchlistLinks,watchlistCards,escapeHtml,httpsUrl,safePageUrl,imageUrl,safeSourceColor,sourceWatched,sourceAction,serializeFields,chosenSubmitter,createClient,createViewPoller,createNavigation,mount};
 });

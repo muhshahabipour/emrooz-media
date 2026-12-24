@@ -363,6 +363,11 @@ public final class ParserTest {
 
     public static void main(String[] args) throws Exception {
         completeTitles();
+        JSONObject officialMenu=parse("<nav><a href='/archive/series/new/'>سریال های جدید</a>"
+            +"<a href='https://outside.example/archive/bad/'>سریال های برتر</a>"
+            +"</nav><div class=content><div>Home</div></div>","https://rooz.example/");
+        check(officialMenu.getJSONArray("browseLinks").length()==1,"Only a same-origin browse route survives menu stripping");
+        check(first(officialMenu,"browseLinks").getString("url").endsWith("/archive/series/new/"),"Official catalog destination retained");
         catalogMembership();
         JSONObject completeEpisode=parse(wrap("<script>var STREAM={\"main\":{\"1\":{\"1\":{\"played\":true},\"2\":{\"played\":false}}}};</script><div class=cseason id=cseason_1><div><div class=dlbox-color>1080p</div><div class=eDbox><a href='https://media.example/e1.mkv'>قسمت ۰۱</a></div><div class=eSbox><div onclick=\"tmpURL='https://media.example/e1.mp4';\">قسمت ۰۱</div><div onclick=\"tmpURL='https://media.example/e2.mp4';\">قسمت ۰۲</div></div></div></div>"));
         check(completeEpisode.getJSONArray("sources").length()==3,"Episode download retained beside streams");

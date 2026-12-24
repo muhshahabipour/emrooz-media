@@ -39,6 +39,7 @@ public final class SiteParser {
         private final JSONArray messages = new JSONArray(), text = new JSONArray(), pagination = new JSONArray();
         private final Set<String> sourceKeys = new LinkedHashSet<String>();
         private final Set<Element> sourceElements = new LinkedHashSet<Element>();
+        private final JSONArray browseLinks = new JSONArray();
         private boolean series;
         private JSONObject streamState=new JSONObject();
         private String subtitleParent="";
@@ -63,6 +64,7 @@ public final class SiteParser {
                 if(path(target).matches("(?i)^/user/logout/?$")){authState="authenticated";break;}
                 if(path(target).matches("(?i)^/user/(login|signin)/?$"))authState="guest";
             }
+            collectBrowseLinks();
             Element content = doc.selectFirst(".content");
             Element chosen = null;
             if (content != null) for (Element child : content.children()) {
@@ -73,6 +75,23 @@ public final class SiteParser {
             for(Element navigation:main.select("nav"))
                 if(!navigation.is(".pagination,.paging,.pager,.page-numbers,.wp-pagenavi")
                     &&navigation.selectFirst(".pagination,.paging,.pager,.page-numbers,.wp-pagenavi") == null)navigation.remove();
+        }
+
+        /** Preserve the official menu destinations before removing navigation markup. */
+        private void collectBrowseLinks() {
+            Set<String> seen = new LinkedHashSet<String>();
+            String menu = "header a[href],nav a[href],.dropdown-menu a[href],.navbar a[href],.sub-menu a[href],.menu a[href]";
+            for (Element link : doc.select(menu)) {
+                if (browseLinks.length() >= 160) break;
+                String target = url(link.attr("href"), true);
+                if (target.isEmpty() || !path(target).matches("(?i)^/(archive|page|channels|boxoffice|box-office)(?:/.*)?$")) continue;
+                String title = clean(link.text());
+                if (title.isEmpty()) title = clean(link.attr("title"));
+                if (title.isEmpty() || title.length() > 90 || !seen.add(title + "|" + target)) continue;
+                try {
+                    browseLinks.put(new JSONObject().put("title", title).put("url", target));
+                } catch (JSONException ignored) { }
+            }
         }
 
         JSONObject parse() throws JSONException {
@@ -89,7 +108,7 @@ public final class SiteParser {
             parseMessagesAndText();
             return result.put("cards", cards).put("sources", sources).put("seasons", seasons)
                 .put("forms", forms).put("links", links).put("comments", comments)
-                .put("messages", messages).put("text", text).put("pagination", pagination);
+                .put("messages", messages).put("text", text).put("pagination", pagination).put("browseLinks",browseLinks);
         }
 
         private boolean login() {

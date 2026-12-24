@@ -750,3 +750,28 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   :root{--rail-width:76px;--home-latest-poster-width:180px}
   .home-shelf .poster-grid{grid-auto-columns:calc((100% - 32px)/3)}
 }
+
+
+/* Category landing pages keep one focusable horizontal row per shelf. */
+.hub-shelf{margin:0 0 27px;min-width:0}
+.hub-shelf .section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hub-shelf .section-heading h2{margin:0}
+.hub-rail{
+  display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 60px)/5);
+  gap:15px;overflow-x:auto;overflow-y:hidden;padding:7px 5px 13px;
+  scroll-padding-inline:6px;scrollbar-width:none;align-items:start;
+}
+.hub-rail::-webkit-scrollbar{display:none}
+.hub-card{width:100%;min-width:0;display:block;text-align:start}
+.hub-card .poster-wrap{aspect-ratio:2/3}
+.hub-people .hub-card .poster-wrap{aspect-ratio:4/5}
+.hub-link-shelf .hub-rail{grid-auto-columns:calc((100% - 45px)/4)}
+.hub-link-shelf .hub-card{min-height:84px;padding:13px;background:var(--panel);border:1px solid var(--line)}
+.hub-link-shelf .hub-card svg{color:var(--accent)}
+.hub-placeholder{width:100%;min-height:clamp(112px,17vw,244px);border-radius:8px;background:var(--panel)}
+.hub-link-shelf .hub-placeholder{min-height:84px}
+.hub-row-message{min-height:52px;padding:8px 0;margin:0}
+@media(max-width:1000px){
+  .hub-rail{grid-auto-columns:calc((100% - 45px)/4)}
+  .hub-link-shelf .hub-rail{grid-auto-columns:calc((100% - 30px)/3)}
+}

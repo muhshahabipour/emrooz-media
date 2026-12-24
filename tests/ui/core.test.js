@@ -630,13 +630,13 @@ test('film and series destinations retain their catalog mode even on shared sear
  await app.receive(0,{url:'/',title:'Home'});
  const forms=[{id:'filter',advancedSearch:true,fields:[]}];
  const cards=[{id:'1',kind:'film',title:'Complete Film (2026)',url:'/post/film/1/',catalog:true},{id:'2',kind:'series',title:'Complete Series (2025)',url:'/post/series/2/'}];
- app.click({action:'route',route:'films'});
+ app.click({action:'page',url:'/archive/category/new-films/'});
  await app.receive(1,{url:'/archive/advancedSearch/?type=film',forms,cards,pagination:[{url:'/archive/advancedSearch/2/?type=film',title:'2'}]});
  assert.match(app.nodes.content.innerHTML,/Complete Film/);assert.doesNotMatch(app.nodes.content.innerHTML,/Complete Series|advanced-form|نتایج جستجو/);
  app.click({action:'page',url:'/archive/advancedSearch/2/?type=film',focus:'pagination-0'});
  await app.receive(2,{url:'/archive/advancedSearch/2/?type=film',forms,cards});
  assert.doesNotMatch(app.nodes.content.innerHTML,/advanced-form|Complete Series/);
- app.click({action:'route',route:'series'});
+ app.click({action:'page',url:'/archive/series/'});
  await app.receive(3,{url:'/archive/advancedSearch/?type=series',forms,cards});
  assert.match(app.nodes.content.innerHTML,/Complete Series/);assert.doesNotMatch(app.nodes.content.innerHTML,/advanced-form|Complete Film/);
  app.click({action:'route',route:'advanced'});
@@ -646,7 +646,7 @@ test('film and series destinations retain their catalog mode even on shared sear
 
 test('cinema browse defaults to full-title poster grid and retains rich list mode',async t=>{
  const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/',title:'Home'});
- app.click({action:'route',route:'films'});
+ app.click({action:'page',url:'/archive/category/new-films/'});
  const cards=[{kind:'film',id:'8',title:'The Complete Film Title (2026)',url:'/post/film/8/',catalog:true,summary:'Full synopsis for list',metadata:['Director: Example']}];
  await app.receive(1,{url:'/archive/category/new-films/',cards});
  assert.match(app.nodes.content.innerHTML,/poster-grid/);assert.match(app.nodes.content.innerHTML,/The Complete Film Title/);
@@ -668,10 +668,10 @@ test('home prioritizes real recent streams and search stays accessible from rail
  app.click({action:'menu',menu:'explore'});assert.match(app.nodes.content.innerHTML,/route-advanced/);
 });
 
-test('rail keeps five primary destinations and moves tools to settings',async t=>{
+test('rail groups primary destinations and moves tools to settings',async t=>{
  const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/'});
  const rail=app.nodes['primary-nav'].innerHTML;
- assert.equal((rail.match(/<button /g)||[]).length,5);
+ assert.equal((rail.match(/<button /g)||[]).length,6);
  assert.doesNotMatch(rail,/menu-account|data-action="downloads"/);
  assert.match(app.nodes['settings-nav'].innerHTML,/data-menu="settings"/);
  app.click({action:'menu',menu:'settings',focus:'menu-settings'});
@@ -696,4 +696,36 @@ test('TV rail stays expanded when focus moves between its buttons',async t=>{
  assert.equal(rail.classList.contains('is-expanded'),true);
  app.events.focusout({target:second,relatedTarget:content});
  assert.equal(rail.classList.contains('is-expanded'),false);
+});
+
+test('browse shelves use official URLs and ignore off-site categories',()=>{
+  const shelves=UI.browseShelves('artists',[
+    {title:'۱۰۰ بازیگر برتر مرد',url:'/archive/playlist/show/actors/'},
+    {title:'۵۰ بازیگر برتر زن',url:'https://outside.example/archive/playlist/show/actresses/'},
+    {title:'50 بازیگر برتر زن',url:'/archive/playlist/show/actresses/'}
+  ]);
+  assert.deepEqual(shelves.map(s=>s.id),['artists-directors','artists-actors','artists-actresses']);
+  assert.equal(shelves[1].url,'/archive/playlist/show/actors/');
+  assert.equal(shelves[2].url,'/archive/playlist/show/actresses/');
+});
+
+test('TV catalog opens a shelf collection, uses its pagination, and Back returns to the hub',async t=>{
+  const app=mounted();t.after(()=>disposeMounted(app));
+  await app.receive(0,{title:'Home',url:'/',browseLinks:[{title:'سریال های جدید',url:'/archive/new-series/'}]});
+  app.click({action:'route',route:'series'});
+  await Promise.resolve();await Promise.resolve();
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="series-new"/);
+  assert.match(app.nodes.content.innerHTML,/نمایش همه/);
+  app.click({action:'collection',collection:'series-new',focus:'all-series-new'});
+  assert.equal(app.sent[1].url,'/archive/new-series/');
+  await app.receive(1,{url:'/archive/new-series/',cards:[{kind:'series',id:'8',url:'/post/series/8/',title:'Series One'}],pagination:[{title:'2',url:'/archive/new-series/2/'}]});
+  assert.match(app.nodes.content.innerHTML,/Series One/);
+  app.click({action:'page',url:'/archive/new-series/2/',focus:'pagination-0'});
+  await app.receive(2,{url:'/archive/new-series/2/',cards:[{kind:'series',id:'9',url:'/post/series/9/',title:'Series Two'}]});
+  assert.match(app.nodes.content.innerHTML,/Series Two/);
+  assert.equal(app.win.RoozApp.back(),true);
+  await app.receive(3,{url:'/archive/new-series/',cards:[]});
+  assert.equal(app.win.RoozApp.back(),true);
+  await Promise.resolve();await Promise.resolve();
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="series-new"/);
 });
