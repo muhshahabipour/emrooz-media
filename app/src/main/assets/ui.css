@@ -677,11 +677,12 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   position:fixed;inset:0 0 0 auto;width:var(--rail-width);min-width:0;
   padding:18px 10px 12px;border-left:1px solid var(--line);background:var(--panel);
   box-shadow:0 0 0 rgba(0,0,0,0);gap:18px;z-index:10;
-  transition:width 220ms ease,box-shadow 220ms ease;
+  transition:width 180ms ease 210ms,box-shadow 180ms ease 210ms;
 }
-.sidebar:focus-within{
+.sidebar.is-expanded{
   width:238px;
   box-shadow:-16px 0 36px rgba(0,0,0,.26);
+  transition-delay:0ms;
 }
 .sidebar .brand{flex-direction:row;justify-content:flex-start;padding:4px 8px;gap:14px}
 .sidebar .brand img{width:40px;height:40px}
@@ -708,17 +709,20 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   background:var(--light-active);
 }
 .sidebar button>span,.sidebar .brand span{
-  flex:0 0 auto;white-space:nowrap;opacity:0;transform:translateX(6px);pointer-events:none;
-  transition:opacity 140ms ease,transform 200ms ease;
+  flex:0 0 auto;white-space:nowrap;opacity:0;pointer-events:none;
+  transition:opacity 200ms ease;
 }
-.sidebar:focus-within button>span,.sidebar:focus-within .brand span{
-  opacity:1;transform:translateX(0);transition-delay:45ms;
+.sidebar.is-expanded button>span,.sidebar.is-expanded .brand span{
+  opacity:1;transition:opacity 260ms ease 70ms;
 }
 .sidebar-bottom{padding:10px 0 0}
 [data-theme="light"] .sidebar button,[data-theme="light"] .sidebar-bottom button{font-size:17px}
 @media(prefers-reduced-motion:reduce){
-  .sidebar,.sidebar button>span,.sidebar .brand span,
-  .sidebar:focus-within button>span,.sidebar:focus-within .brand span{transition:none}
+  /* Keep the width change instant, but allow the exit fade to finish before clipping. */
+  .sidebar{transition:width 0ms linear 210ms !important}
+  .sidebar.is-expanded{transition:width 0ms linear !important}
+  .sidebar button>span,.sidebar .brand span{transition:opacity 200ms ease !important}
+  .sidebar.is-expanded button>span,.sidebar.is-expanded .brand span{transition:opacity 260ms ease !important}
 }
 .home-shelf .poster-grid{grid-auto-columns:calc((100% - 48px)/4)}
 .latest-actions button[aria-pressed="false"],.card-list-actions button[aria-pressed="false"],.watch-actions button[aria-pressed="false"]{background:var(--raised);border-color:var(--line);color:var(--muted)}

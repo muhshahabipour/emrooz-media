@@ -108,6 +108,12 @@ function mounted() {
     });
   }
   const nodes={content:element(),status:element(),'primary-nav':element(),'settings-nav':element(),'session-actions':element(),'search-query':element()};
+  const railClasses=new Set();
+  nodes['tv-rail']={contains:()=>false,classList:{
+    contains:name=>railClasses.has(name),
+    toggle:(name,on)=>{if(on)railClasses.add(name);else railClasses.delete(name);},
+    remove:name=>railClasses.delete(name)
+  }};
   const doc={getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],addEventListener:(name,handler)=>{events[name]=handler;},activeElement:{dataset:{focus:'old-focus'}}};
   const win={document:doc,RoozNative:{request:message=>sent.push(JSON.parse(message))}};
   UI.mount(win);
@@ -675,4 +681,19 @@ test('rail keeps five primary destinations and moves tools to settings',async t=
  app.click({action:'menu',menu:'account',focus:'menu-account'});
  assert.equal(app.win.RoozApp.back(),true);
  assert.match(app.nodes.content.innerHTML,/<h1>تنظیمات<\/h1>/);
+});
+
+test('TV rail stays expanded when focus moves between its buttons',async t=>{
+ const app=mounted();t.after(()=>disposeMounted(app));await app.receive(0,{url:'/'});
+ const rail=app.nodes['tv-rail'];
+ const first={dataset:{focus:'route-home'},closest:()=>rail};
+ const second={dataset:{focus:'route-films'},closest:()=>rail};
+ const content={dataset:{focus:'film'},closest:()=>null};
+ rail.contains=target=>target===first||target===second;
+ app.events.focusin({target:first});
+ assert.equal(rail.classList.contains('is-expanded'),true);
+ app.events.focusout({target:first,relatedTarget:second});
+ assert.equal(rail.classList.contains('is-expanded'),true);
+ app.events.focusout({target:second,relatedTarget:content});
+ assert.equal(rail.classList.contains('is-expanded'),false);
 });
