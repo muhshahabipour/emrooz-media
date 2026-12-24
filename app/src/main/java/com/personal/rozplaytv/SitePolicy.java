@@ -31,7 +31,7 @@ public final class SitePolicy {
     }
     public static boolean isImage(String value){
         try{URI image=URI.create(siteUrl(value));String p=image.getPath();return p.startsWith("/img/")||p.startsWith("/files/")
-            ||image.getRawQuery()==null&&p.matches("(?i)^/json/static/img/shots/[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp)$");}catch(IllegalArgumentException e){return false;}
+            ||image.getRawQuery()==null&&p.matches("(?i)^/(?:json/static/img|assets/images|static/images)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\\.(jpg|jpeg|png|webp|gif|avif)$");}catch(IllegalArgumentException e){return false;}
     }
     public static boolean numericId(String value){return value!=null&&value.matches("[0-9]{1,12}");}
     public static boolean watchState(String value){return "watch".equals(value)||"favorite".equals(value)||"watched".equals(value);}

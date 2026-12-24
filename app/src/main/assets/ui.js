@@ -157,21 +157,21 @@
     ],
     artists:[
       ['directors','برترین کارگردان‌ها',['بهترین کارگردان ها','برترین کارگردانان'],'/archive/playlist/show/best-movie-directors-of-all-time/'],
-      ['actors','۱۰۰ بازیگر برتر مرد',['100 بازیگر برتر مرد']],
-      ['actresses','۵۰ بازیگر برتر زن',['50 بازیگر برتر زن']]
+      ['actors','۱۰۰ بازیگر برتر مرد',['100 بازیگر برتر مرد','۱۰۰ بازیگر مرد برتر','صد بازیگر برتر مرد']],
+      ['actresses','۵۰ بازیگر برتر زن',['50 بازیگر برتر زن','۵۰ بازیگر زن برتر','پنجاه بازیگر برتر زن']]
     ]
   };
   function catalogLabel(value){
     return str(value).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک')
       .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16))
-      .replace(/[\s‌‍‐‑–-]+/g,'').trim();
+      .replace(/[\u0610-\u061a\u064b-\u065f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[\s‐‑–-]+/g,'').trim();
   }
   function officialBrowseUrl(value){
     const raw=safePageUrl(value);
     if(!raw)return '';
     try{
       const url=new URL(raw,'https://jack.steve-mcqueen.com');
-      return url.origin==='https://jack.steve-mcqueen.com'&&/^\/(?:archive|page|channels|boxoffice|box-office)(?:\/|$)/i.test(url.pathname)
+      return url.origin==='https://jack.steve-mcqueen.com'&&/^\/(?:archive|page|channels?|boxoffice|box-office|categor(?:y|ies)|films?|series|artists?|people|actors?|directors?|genres?|tags?)(?:\/|$)/i.test(url.pathname)
         ?raw:'';
     }catch(_){return '';}
   }
@@ -230,7 +230,7 @@
     });
     let authState='unknown',logoutPending=false,lastContentFocus='',lastSidebarFocus='route-home';
     let catalogView='', searchView=false, catalogLayout='grid', collectionView=null;
-    let browseLinks=[], shelfObserver=null;
+    let browseLinks=[], browseHomeLoaded=false, shelfObserver=null;
     const shelfCache=new Map();
     let page = null, currentUrl = '/', localMenu = '', menuFocus = '', menuScroll = 0, retryAction = null, editing = null;
     const clickedSubmitters = new WeakMap();
@@ -376,12 +376,19 @@
         if (!data || typeof data !== 'object') throw new Error('پاسخ صفحه قابل نمایش نیست.');
         if (!options.replace && previous) nav.push(previous);
         if(reconcile&&activeMutation===reconcile)activeMutation=null;
-        if(list(data.browseLinks).length)browseLinks=data.browseLinks;
-        if(hub&&!browseLinks.length){
+        if(list(data.browseLinks).length){
+          const known=new Map(browseLinks.map(link=>[catalogLabel(link.title),link]));
+          for(const link of data.browseLinks)if(link&&officialBrowseUrl(link.url))
+            known.set(catalogLabel(link.title),link);
+          browseLinks=Array.from(known.values());
+          if(isHomeUrl(data.url)&&data.requiresLogin!==true)browseHomeLoaded=true;
+        }
+        if(hub&&!browseHomeLoaded&&!browseLinks.length){
           try{
             const home=await client.request('page',{url:'/'});
             if(!nav.current(token))return;
             browseLinks=list(home&&home.browseLinks);
+            browseHomeLoaded=!!home&&!home.requiresLogin&&browseLinks.length>0;
           }catch(_){if(!nav.current(token))return;}
         }
         updateSession(data.authState);currentUrl = hub?valid:safePageUrl(data.url) || valid; page = data; catalogView=nextCatalog;searchView=nextSearch;collectionView=nextCollection; fileSelections.clear(); sourceOpen=Object.create(null);sourceSamples=Object.create(null);sourceSubtitleOpen=Object.create(null); filter = {season:'',quality:'',language:''};
@@ -579,18 +586,29 @@
       }).join('')+'</div></section>';
     }
 
+
+    function directoryItems(data){
+      return list(data.links).filter(item=>item&&item.kind!=='external'&&!item.danger&&
+        officialBrowseUrl(item.url)&&item.title).sort((a,b)=>Number(!!b.image)-Number(!!a.image));
+    }
+    function directoryCards(items){
+      return '<div class="poster-grid directory-grid">'+items.map((item,index)=>{
+        const artwork=imageUrl(item.image)?'<div class="poster-wrap">'+poster(item.image,item.title,'poster')+'</div>':icon('layout-grid');
+        return button(artwork+'<span class="card-title" dir="auto">'+e(item.title)+'</span>',
+          'page',' data-url="'+e(item.url)+'" data-focus="directory-'+index+'"','poster-card hub-card');
+      }).join('')+'</div>';
+    }
     function previewMarkup(shelf,data){
       const ids=new Set();
-      const items=(shelf.type==='links'?list(data.links):list(data.cards)).filter(item=>{
+      const items=(shelf.type==='links'?directoryItems(data):list(data.cards)).filter(item=>{
         if(!item||!safePageUrl(item.url)||!item.title||ids.has(item.url))return false;
-        if(shelf.type==='links'&&!officialBrowseUrl(item.url)&&item.kind==='external')return false;
         if(shelf.group==='artists'&&item.kind!=='person')return false;
         ids.add(item.url);return true;
       }).slice(0,10);
       if(!items.length)return '<p class="muted hub-row-message">پیش‌نمایش موجود نیست.</p>';
       return items.map((item,index)=>{
         const id=shelf.id+'-item-'+index;
-        const artwork=shelf.type==='links' ? icon('layout-grid') :
+        const artwork=shelf.type==='links'&&!imageUrl(item.image) ? icon('layout-grid') :
           '<div class="poster-wrap">'+poster(item.image,item.title,'poster')+'</div>';
         return button(artwork+'<span class="card-title" dir="auto">'+e(item.title)+'</span>',
           'page',' data-url="'+e(safePageUrl(item.url))+'" data-focus="'+e(id)+'"','poster-card hub-card');
@@ -630,7 +648,7 @@
           let data=shelfCache.get(shelf.url);
           if(!data){
             data=await client.request('page',{url:shelf.url});
-            if(data&&!data.requiresLogin)shelfCache.set(shelf.url,data);
+            if(data&&!data.requiresLogin&&(list(data.cards).length||list(data.links).length))shelfCache.set(shelf.url,data);
           }
           if(generation!==viewGeneration)return;
           rail.innerHTML=previewMarkup(shelf,data||{});
@@ -669,8 +687,9 @@
       const latest=displayCards.filter(card=>card.catalog===true);
       let results;
       const catalogLabel=catalogView==='film'?'فیلم‌ها':'سریال‌ها';
+      const directory=collectionView&&collectionView.type==='links'?directoryItems(page):[];
       if(collectionView&&!hasDetail){
-        results=displayCards.length?renderCards(displayCards,{title:'عناوین'}):'';
+        results=directory.length?directoryCards(directory):displayCards.length?renderCards(displayCards,{title:'عناوین'}):'';
       }else if(catalogView&&!hasDetail){
         results=renderBrowse(displayCards,catalogLabel);
       }else if(advanced){
@@ -689,7 +708,7 @@
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (isWatchlist?renderWatchlistFilters():'')+(!hasDetail&&!isWatchlist?sections.slice().sort((a,b)=>(a.id==='recent-streams'?0:1)-(b.id==='recent-streams'?0:1)).map(section=>renderCards(list(section.cards),{id:section.id,title:section.title,moreUrl:section.moreUrl})).join(''):'')+results+
         (texts.length?'<section class="panel official-text" tabindex="0" role="region" aria-label="متن صفحه؛ بالا و پایین برای پیمایش، راست برای فهرست" data-scroll-region data-focus="page-text">'+texts.map(text=>'<p>'+e(text)+'</p>').join('')+'</section>':'')+
-        (hasHome&&!hasDetail&&!isWatchlist?'':renderLinks(isWatchlist?watchlistLinks(page.links,watchlistSelection.kind,watchlistSelection.state):list(page.links)))+renderForms(forms)+renderComments(list(page.comments))+
+        (directory.length||hasHome&&!hasDetail&&!isWatchlist?'':renderLinks(isWatchlist?watchlistLinks(page.links,watchlistSelection.kind,watchlistSelection.state):list(page.links)))+renderForms(forms)+renderComments(list(page.comments))+
         renderPagination()+
         (!hasDetail&&!hasHome&&!cards.length&&!forms.length&&!texts.length&&!list(page.links).length&&!list(page.messages).length&&!page.requiresLogin?'<div class="empty"><p>در این صفحه محتوایی موجود نیست.</p>'+routeButton('advanced','primary')+'</div>':'');
       content.scrollTop=0;content.setAttribute('aria-busy','false');if(mutation)setBusy(true);icons();updateNav(); focusTo(focus);

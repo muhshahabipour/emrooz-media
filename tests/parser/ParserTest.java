@@ -363,6 +363,16 @@ public final class ParserTest {
 
     public static void main(String[] args) throws Exception {
         completeTitles();
+        JSONObject actualDirectory=parse(wrap("<div class=unknown-menu><a href='/category/three-d/'>فیلم های سه بعدی</a></div>"
+            +"<article><a href='/archive/channels/example/'><img data-src='/img/channel.png' alt='Example Channel'></a></article>"
+            +"<article><a href='/archive/category/example/'><div data-bg='/img/category.webp'>Example Category</div></a></article>"
+            +"<article class=artist><a href='/archive/advancedSearch/?director=55'><picture><source srcset='/img/director.webp 1x'><img alt='Example Director'></picture></a></article>"),
+            "https://rooz.example/page/channels/");
+        check(actualDirectory.getJSONArray("browseLinks").toString().contains("/category/three-d/"),"Unclassified navigation wrapper keeps official category URL");
+        check(actualDirectory.getJSONArray("links").toString().contains("https://rooz.example/img/channel.png"),"Channel carries its own logo");
+        check(actualDirectory.getJSONArray("links").toString().contains("https://rooz.example/img/category.webp"),"Category carries its own background artwork");
+        JSONObject direct=first(actualDirectory,"cards");
+        check(direct.getString("kind").equals("person")&&direct.getString("image").endsWith("/img/director.webp"),"A director search link is a portrait card with its own image");
         JSONObject officialMenu=parse("<nav><a href='/archive/series/new/'>سریال های جدید</a>"
             +"<a href='https://outside.example/archive/bad/'>سریال های برتر</a>"
             +"</nav><div class=content><div>Home</div></div>","https://rooz.example/");

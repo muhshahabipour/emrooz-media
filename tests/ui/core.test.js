@@ -728,3 +728,26 @@ test('TV catalog opens a shelf collection, uses its pagination, and Back returns
   assert.equal(app.sent.length,3,'Back does not reload earlier collection pages');
   assert.match(app.nodes.content.innerHTML,/data-shelf-rail="series-new"/);
 });
+
+test('browse labels handle direction marks and valid film-category routes',()=>{
+  const shelves=UI.browseShelves('films',[
+    {title:'\u200fفیلم های سه بعدی',url:'/category/three-d/'},
+    {title:'\u200fباکس آفیس',url:'/box-office/'},
+    {title:'فیلم های جدید',url:'https://outside.example/category/wrong/'}
+  ]);
+  assert.equal(shelves.find(s=>s.id==='films-three-d').url,'/category/three-d/');
+  assert.equal(shelves.find(s=>s.id==='films-box-office').url,'/box-office/');
+  assert.equal(shelves.find(s=>s.id==='films-new').url,'/archive/category/new-films/');
+});
+test('directory View All shows the image paired with the right channel',async t=>{
+  const app=mounted();t.after(()=>disposeMounted(app));
+  await app.receive(0,{title:'Home',url:'/',browseLinks:[{title:'لیست کانال ها',url:'/page/channels/'}]});
+  app.click({action:'route',route:'series'});
+  await Promise.resolve();await Promise.resolve();
+  app.click({action:'collection',collection:'series-channels',focus:'all-series-channels'});
+  assert.equal(app.sent[1].url,'/page/channels/');
+  await app.receive(1,{url:'/page/channels/',links:[{title:'Example Channel',kind:'page',url:'/archive/channels/example/',image:'https://jack.steve-mcqueen.com/img/example.png'}]});
+  assert.match(app.nodes.content.innerHTML,/directory-grid/);
+  assert.match(app.nodes.content.innerHTML,/example\.png/);
+  assert.match(app.nodes.content.innerHTML,/Example Channel/);
+});

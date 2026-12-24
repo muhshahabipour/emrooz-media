@@ -77,17 +77,20 @@ public final class SiteParser {
                     &&navigation.selectFirst(".pagination,.paging,.pager,.page-numbers,.wp-pagenavi") == null)navigation.remove();
         }
 
-        /** Preserve the official menu destinations before removing navigation markup. */
+        /** Capture read-only catalog destinations before stripping site navigation. */
         private void collectBrowseLinks() {
             Set<String> seen = new LinkedHashSet<String>();
             String menu = "header a[href],nav a[href],.dropdown-menu a[href],.navbar a[href],.sub-menu a[href],.menu a[href]";
-            for (Element link : doc.select(menu)) {
-                if (browseLinks.length() >= 160) break;
+            // Some desktop/mobile layouts put the dropdown in an unclassified wrapper.
+            for (Element link : doc.select(menu+",a[href]")) {
+                if (browseLinks.length() >= 230) break;
                 String target = url(link.attr("href"), true);
-                if (target.isEmpty() || !path(target).matches("(?i)^/(archive|page|channels|boxoffice|box-office)(?:/.*)?$")) continue;
+                if (target.isEmpty() || !path(target).matches("(?i)^/(archive|page|channels?|boxoffice|box-office|categor(?:y|ies)|films?|series|artists?|people|actors?|directors?|genres?|tags?)(?:/.*)?$")) continue;
                 String title = clean(link.text());
                 if (title.isEmpty()) title = clean(link.attr("title"));
-                if (title.isEmpty() || title.length() > 90 || !seen.add(title + "|" + target)) continue;
+                if (title.isEmpty()) title = clean(link.attr("aria-label"));
+                if (title.isEmpty() || title.length() > 90 || !title.matches("(?s).*[\\u0600-\\u06ff].*")
+                    || !seen.add(title + "|" + target)) continue;
                 try {
                     browseLinks.put(new JSONObject().put("title", title).put("url", target));
                 } catch (JSONException ignored) { }
@@ -147,7 +150,7 @@ public final class SiteParser {
             Map<String, JSONObject> found = new LinkedHashMap<String, JSONObject>();
             int catalogOrder=0;
             Map<String, Integer> titleRanks=new LinkedHashMap<String,Integer>(), imageRanks=new LinkedHashMap<String,Integer>();
-            for(Element a:main.select("h1 a[href],h2 a[href],h3 a[href],h4 a[href],.ty-compact-list a[href],.postTitle a[href],.title a[href],a[href]:has(img)")){
+            for(Element a:main.select("h1 a[href],h2 a[href],h3 a[href],h4 a[href],.ty-compact-list a[href],.postTitle a[href],.title a[href],a[href]:has(img),a[href][data-bg],a[href][style*=background],.artist a[href],.actor a[href],.director a[href],a[href*='actor='],a[href*='director=']")){
                 String target=url(a.attr("href"),true);
                 if(target.isEmpty()||(!isPost(target)&&!isPerson(target))||equalPage(target,page))continue;
                 if(ancestor(a,"#commentsTop,.cseason,.pagination,.navigation")!=null)continue;
@@ -156,7 +159,9 @@ public final class SiteParser {
                 TitleCandidate candidate=cardTitle(a,box,img,target);
                 String title=candidate.text;int rank=candidate.rank;
                 if(title.isEmpty())title=slugTitle(target);
-                String art=image(img),aspect=imageAspect(img,art);
+                String art=image(img);
+                if(art.isEmpty())art=linkedArtwork(a);
+                String aspect=imageAspect(img,art);
                 int artRank=art.isEmpty()?0:aspect.equals("portrait")?3:aspect.equals("landscape")?1:2;
                 JSONObject card=found.get(target);
                 if(card==null){
@@ -635,6 +640,9 @@ public final class SiteParser {
                 if (target.isEmpty()) continue;
                 String title = clean(a.text());
                 if (title.isEmpty()) title = clean(a.attr("title"));
+                if (title.isEmpty()) title = clean(a.attr("aria-label"));
+                Element linkImage=a.selectFirst("img");
+                if(title.isEmpty()&&linkImage!=null)title=clean(linkImage.attr("alt"));
                 if (title.isEmpty()) continue;
                 boolean local = sameOrigin(target);
                 if (ancestor(a,".pagination,.paging,.pager,.page-numbers,.wp-pagenavi") != null || a.attr("rel").matches("(?i).*(next|prev).*")) {
@@ -643,8 +651,20 @@ public final class SiteParser {
                 }
                 if (isPost(target) || isPerson(target)) continue;
                 if (!mediaKind(title).isEmpty()) continue;
-                if (seen.add(target)) links.put(new JSONObject().put("title", title).put("url", target)
-                    .put("kind", local ? "page" : "external").put("danger", danger(target, title)));
+                String art=local?linkedArtwork(a):"";
+                if (seen.add(target)) {
+                    links.put(new JSONObject().put("title", title).put("url", target)
+                        .put("kind", local ? "page" : "external").put("danger", danger(target, title))
+                        .put("image",art));
+                } else if(!art.isEmpty()){
+                    for(int i=0;i<links.length();i++){
+                        JSONObject item=links.optJSONObject(i);
+                        if(item!=null&&target.equals(item.optString("url"))&&item.optString("image").isEmpty()){
+                            item.put("image",art);
+                            break;
+                        }
+                    }
+                }
             }
         }
 
@@ -674,13 +694,36 @@ public final class SiteParser {
             URI other = uri(target);
             return origin != null && other != null && origin.getHost().equalsIgnoreCase(other.getHost()) && port(origin) == port(other);
         }
+        private String linkedArtwork(Element link){
+            String artwork=image(link.selectFirst("img,picture source"));
+            if(!artwork.isEmpty())return artwork;
+            artwork=image(link);
+            if(!artwork.isEmpty())return artwork;
+            Element inline=link.selectFirst("[style*=background],[data-bg],[data-background-image]");
+            artwork=image(inline);
+            if(!artwork.isEmpty())return artwork;
+            Element tile=link.parent();
+            // A sibling image is safe only when this is the tile's only destination.
+            if(tile!=null&&!tile.is("main,body,section,nav,header")&&tile.select("a[href]").size()==1){
+                artwork=image(tile.selectFirst("img,picture source,[data-bg],[style*=background]"));
+            }
+            return artwork;
+        }
+
         private String image(Element img) {
             if (img == null) return "";
-            for (String attr : new String[]{"data-src","data-lazy-src","data-original","src"}) {
+            for (String attr : new String[]{"data-src","data-lazy-src","data-original","data-thumb","data-image","data-bg","data-background-image","src"}) {
                 String candidate = url(img.attr(attr), false);
                 if (!candidate.isEmpty()) return candidate;
             }
-            return "";
+            for(String attr:new String[]{"data-srcset","srcset"}){
+                for(String option:img.attr(attr).split(",")){
+                    String candidate=url(option.trim().split("\\s+",2)[0],false);
+                    if(!candidate.isEmpty())return candidate;
+                }
+            }
+            Matcher background=Pattern.compile("(?i)url\\(\\s*['\"]?([^'\"\\s)]+)").matcher(img.attr("style"));
+            return background.find()?url(background.group(1),false):"";
         }
     }
 
@@ -715,7 +758,15 @@ public final class SiteParser {
         return element == null ? "" : clean(element.text());
     }
     private static boolean isPost(String url) { return path(url).matches("(?i)^/post/.*"); }
-    private static boolean isPerson(String url) { return path(url).matches("(?i)^/(person|people|actor|director)/.*"); }
+    private static boolean isPerson(String url) {
+        URI target=uri(url);
+        if(target==null)return false;
+        String p=target.getPath();
+        if(p.matches("(?i)^/(?:archive/)?(?:person|people|artists?|actors?|actress|actresses|directors?|cast)/[^/]+(?:/.*)?$"))return true;
+        String query=target.getRawQuery();
+        return query!=null&&p.matches("(?i)^/archive/(?:advancedSearch|search)/?$")
+            &&Pattern.compile("(?i)(?:^|&)(?:actors?|directors?|cast|person|artist)=[^&]+").matcher(query).find();
+    }
     private static boolean equalPage(String a, String b) {
         return a.replaceAll("[?#].*$", "").replaceAll("/+$", "").equals(b.replaceAll("[?#].*$", "").replaceAll("/+$", ""));
     }

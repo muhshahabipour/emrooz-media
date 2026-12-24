@@ -775,3 +775,8 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
   .hub-rail{grid-auto-columns:calc((100% - 45px)/4)}
   .hub-link-shelf .hub-rail{grid-auto-columns:calc((100% - 30px)/3)}
 }
+
+.hub-link-shelf .hub-card .poster-wrap,.directory-grid .hub-card .poster-wrap{aspect-ratio:16/9}
+.hub-link-shelf .hub-card .poster-wrap img,.directory-grid .hub-card .poster-wrap img{object-fit:contain}
+.directory-grid .hub-card{padding:10px;background:var(--panel);border:1px solid var(--line)}
+.directory-grid .hub-card>svg{margin:8px;color:var(--accent)}
