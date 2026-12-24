@@ -111,6 +111,7 @@ function mounted() {
   const doc={getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],addEventListener:(name,handler)=>{events[name]=handler;},activeElement:{dataset:{focus:'old-focus'}}};
   const win={document:doc,RoozNative:{request:message=>sent.push(JSON.parse(message))}};
   UI.mount(win);
+  assert.equal(win.RoozApp.ready,true);
   function click(dataset) {
     const button={dataset,type:'button',disabled:false,matches:()=>false,closest:()=>button};events.click({target:button});
   }
@@ -613,4 +614,23 @@ test('theme loads with the saved appearance and switches only on the native pref
  await app.receive(1,{light:false});assert.equal(root.theme,'dark');assert.match(button.innerHTML,/تم روشن/);
  app.click({action:'theme'});await app.receive(2,{light:true});assert.equal(root.theme,'light');
  assert.equal(button['aria-pressed'],'true');assert.match(button.innerHTML,/تم تیره/);
+});
+
+test('film and series destinations retain their catalog mode even on shared search endpoint', async t=>{
+ const app=mounted();t.after(()=>disposeMounted(app));
+ await app.receive(0,{url:'/',title:'Home'});
+ const forms=[{id:'filter',advancedSearch:true,fields:[]}];
+ const cards=[{id:'1',kind:'film',title:'Complete Film (2026)',url:'/post/film/1/',catalog:true},{id:'2',kind:'series',title:'Complete Series (2025)',url:'/post/series/2/'}];
+ app.click({action:'route',route:'films'});
+ await app.receive(1,{url:'/archive/advancedSearch/?type=film',forms,cards,pagination:[{url:'/archive/advancedSearch/2/?type=film',title:'2'}]});
+ assert.match(app.nodes.content.innerHTML,/Complete Film/);assert.doesNotMatch(app.nodes.content.innerHTML,/Complete Series|advanced-form|نتایج جستجو/);
+ app.click({action:'page',url:'/archive/advancedSearch/2/?type=film',focus:'pagination-0'});
+ await app.receive(2,{url:'/archive/advancedSearch/2/?type=film',forms,cards});
+ assert.doesNotMatch(app.nodes.content.innerHTML,/advanced-form|Complete Series/);
+ app.click({action:'route',route:'series'});
+ await app.receive(3,{url:'/archive/advancedSearch/?type=series',forms,cards});
+ assert.match(app.nodes.content.innerHTML,/Complete Series/);assert.doesNotMatch(app.nodes.content.innerHTML,/advanced-form|Complete Film/);
+ app.click({action:'route',route:'advanced'});
+ await app.receive(4,{url:'/archive/advancedSearch/',forms,cards});
+ assert.match(app.nodes.content.innerHTML,/advanced-form/);assert.match(app.nodes.content.innerHTML,/Complete Series/);assert.match(app.nodes.content.innerHTML,/Complete Film/);
 });

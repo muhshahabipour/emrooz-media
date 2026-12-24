@@ -8,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import android.util.LruCache;
 import android.view.*;
 import android.webkit.*;
@@ -22,14 +23,20 @@ public final class MainActivity extends Activity {
     static final String LIGHT_THEME="lightTheme";
     static final String LOCAL="https://appassets.androidplatform.net/";
     static final int AUTH=10,FILE=11,DOWNLOAD_PERMISSION=12,NOTIFICATION_PERMISSION=13,PLAYER=14;
+    private static final long WEB_STARTUP_TIMEOUT=15000;
+    private final Handler startupHandler=new Handler(Looper.getMainLooper());
+    private final Runnable startupTimeout=()->showWebViewError("WV-TIMEOUT");
+    private final Runnable startupProbe=this::checkWorkspaceReady;
     private WebView ui;private FrameLayout contentRoot;private RemoteCursorController cursor;
     private SiteRepository repository;
     private SiteTransport transport;
     private String userAgent;
     private final ExecutorService work=Executors.newSingleThreadExecutor();
+    private final ExecutorService titleWork=Executors.newSingleThreadExecutor();
     private final LruCache<String,byte[]> images=new LruCache<String,byte[]>(12*1024*1024){@Override protected int sizeOf(String k,byte[] v){return v.length;}};
     private String fileRequest,downloadRequest,downloadRef;
-    private boolean authOpen,foreground;
+    private boolean authOpen,foreground,workspaceReady;
+    private String webViewVersion;
     private GithubUpdate updates;
     private AlertDialog activeDialog;
     @Override public void onCreate(Bundle state){
@@ -41,10 +48,14 @@ public final class MainActivity extends Activity {
     }
     private void openWorkspace(){
         RoozPalette palette=RoozPalette.current(this);
+        String stage="CREATE";
         try{
             ui=new WebView(this);ui.setBackgroundColor(palette.background);
+            webViewVersion=webViewVersion();
+            stage="SETTINGS";
             WebSettings s=ui.getSettings();
             userAgent=s.getUserAgentString();
+            stage="COOKIES";
             CookieManager cookies=CookieManager.getInstance();cookies.setAcceptCookie(true);
             String siteCookies=cookies.getCookie(SitePolicy.ORIGIN);
             if(siteCookies==null||!siteCookies.contains("scr="))cookies.setCookie(SitePolicy.ORIGIN,"scr=1; Path=/; Secure");
@@ -53,43 +64,86 @@ public final class MainActivity extends Activity {
                 public void set(String url,String value){cookies.setCookie(url,value);}
             },userAgent);
             repository=new SiteRepository(transport);
+            stage="CONFIGURE";
             s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);s.setTextZoom(100);s.setJavaScriptEnabled(true);s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);
             ui.setWebViewClient(new WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
                 @Override public boolean shouldOverrideUrlLoading(WebView v,String url){return true;}
-                @Override public void onPageFinished(WebView v,String url){
-                    if(v!=ui||isFinishing())return;
-                    v.evaluateJavascript("Boolean(window.RoozApp && typeof window.RoozApp.receive === 'function')",ready->{
-                        if(v!=ui||isFinishing()||isDestroyed())return;
-                        if("true".equals(ready))notifyInputMode();else showWebViewError();
-                    });
-                }
                 @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
-                    if(v==ui)showWebViewError();
+                    if(v==ui)showWebViewError(detail.didCrash()?"WV-CRASH":"WV-STOPPED");
                     return true;
                 }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return resource(r.getUrl());}
             });
             ui.addJavascriptInterface(new Bridge(),"RoozNative");
+            stage="ATTACH";
             contentRoot=new FrameLayout(this);contentRoot.addView(ui,new FrameLayout.LayoutParams(-1,-1));setContentView(contentRoot);
             cursor=new RemoteCursorController(this,contentRoot,new RemoteCursorController.Listener(){
                 public void changed(boolean enabled){notifyInputMode();}
                 public void interacted(){}
             });
+            stage="ASSETS";
             String shell=asset("index.html");
             if(palette.light)shell=shell.replace("data-theme=\"dark\"","data-theme=\"light\"");
+            stage="LOAD";
             ui.loadDataWithBaseURL(LOCAL,shell,"text/html","UTF-8",null);
             ui.requestFocus();
-        }catch(RuntimeException|IOException e){
-            showWebViewError();
+            watchWorkspaceStartup();
+        }catch(RuntimeException|IOException|LinkageError e){
+            Log.e("EmroozStartup","WebView initialization failed at "+stage,e);
+            webViewVersion=webViewVersion();
+            showWebViewError(ui==null&&webViewVersion==null?"WV-PROVIDER":"WV-INIT",stage,e);
+        }finally{
+            if(updates==null)updates=new GithubUpdate(this);
+            if(foreground)updates.resume();
+            immersive();
         }
-        if(updates==null)updates=new GithubUpdate(this);
-        if(foreground)updates.resume();
-        immersive();
     }
-    private void showWebViewError(){
-        releaseWebView();
+    private String webViewVersion(){
+        try{
+            android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+            return provider==null?null:provider.packageName+" "+provider.versionName;
+        }catch(RuntimeException|LinkageError unavailable){
+            return null;
+        }
+    }
+    private void watchWorkspaceStartup(){
+        startupHandler.removeCallbacks(startupProbe);
+        startupHandler.removeCallbacks(startupTimeout);
+        if(!foreground||workspaceReady||ui==null)return;
+        startupHandler.postDelayed(startupTimeout,WEB_STARTUP_TIMEOUT);
+        startupHandler.post(startupProbe);
+    }
+    private void checkWorkspaceReady(){
+        WebView current=ui;
+        if(!foreground||workspaceReady||current==null||isFinishing()||isDestroyed())return;
+        try{
+            current.evaluateJavascript("Boolean(window.RoozApp && window.RoozApp.ready)",ready->{
+                if(current!=ui||!foreground||workspaceReady||isFinishing()||isDestroyed())return;
+                startupHandler.removeCallbacks(startupProbe);
+                if("true".equals(ready)){
+                    workspaceReady=true;
+                    startupHandler.removeCallbacks(startupTimeout);
+                    notifyInputMode();
+                }else startupHandler.postDelayed(startupProbe,300);
+            });
+        }catch(RuntimeException|LinkageError e){
+            Log.e("EmroozStartup","WebView readiness check failed",e);
+            showWebViewError("WV-INIT","READY",e);
+        }
+    }
+    private void showWebViewError(String reason){
+        showWebViewError(reason,null,null);
+    }
+    private void showWebViewError(String reason,String stage,Throwable failure){
+        if(isFinishing()||isDestroyed())return;
+        try{
+            releaseWebView();
+        }catch(RuntimeException|LinkageError cleanupFailure){
+            Log.w("EmroozStartup","Couldn't close the failed WebView",cleanupFailure);
+        }
+        Log.w("EmroozStartup",reason+"; WebView: "+webViewVersion);
         RoozPalette palette=RoozPalette.current(this);
         LinearLayout panel=new LinearLayout(this);
         panel.setBackgroundColor(palette.background);
@@ -97,8 +151,19 @@ public final class MainActivity extends Activity {
         panel.setPadding(40,40,40,40);
         TextView error=new TextView(this);
         error.setTextColor(palette.ink);
-        error.setText("رابط برنامه بارگذاری نشد. اگر مشکل تکرار شد، Android System WebView را به‌روز کن.");
+        if("WV-PROVIDER".equals(reason)){
+            error.setText("WebView فعال برای اجرای برنامه پیدا نشد. در تنظیمات دستگاه، Android System WebView را بررسی کن.");
+        }else{
+            error.setText("رابط برنامه بارگذاری نشد. دوباره تلاش کن و اگر مشکل تکرار شد، از این صفحه عکس بفرست.");
+        }
         panel.addView(error);
+        TextView detail=new TextView(this);
+        detail.setTextColor(palette.ink);
+        detail.setTextDirection(View.TEXT_DIRECTION_LTR);
+        String diagnostic=reason+(stage==null?"":" / "+stage)+(webViewVersion==null?"":" · "+webViewVersion);
+        if(failure!=null)diagnostic+="\n"+startupFailureDetail(failure);
+        detail.setText(diagnostic);
+        panel.addView(detail);
         Button retry=new Button(this);
         palette.apply(retry);
         retry.setText("تلاش دوباره");
@@ -107,7 +172,26 @@ public final class MainActivity extends Activity {
         setContentView(panel);
         retry.requestFocus();
     }
+    private static String startupFailureDetail(Throwable failure){
+        StringBuilder detail=new StringBuilder(failure.getClass().getName());
+        Throwable source=failure;
+        // Show types and code locations only. Exception messages may contain paths or URLs.
+        for(int depth=0;depth<4&&source.getCause()!=null&&source.getCause()!=source;depth++){
+            source=source.getCause();
+            detail.append('\n').append(source.getClass().getName());
+        }
+        StackTraceElement[] frames=source.getStackTrace();
+        if(frames.length>0){
+            StackTraceElement frame=frames[0];
+            detail.append('\n').append(frame.getClassName()).append('.').append(frame.getMethodName());
+            if(frame.getLineNumber()>0)detail.append(':').append(frame.getLineNumber());
+        }
+        return detail.toString();
+    }
     private void releaseWebView(){
+        startupHandler.removeCallbacks(startupProbe);
+        startupHandler.removeCallbacks(startupTimeout);
+        workspaceReady=false;
         if(cursor!=null){cursor.destroy();cursor=null;}
         WebView previous=ui;ui=null;
         if(previous==null)return;
@@ -121,6 +205,7 @@ public final class MainActivity extends Activity {
                 JSONObject req=new JSONObject(raw);String id=req.optString("id");
                 if(id.isEmpty()||id.length()>100)return;
                 String action=req.optString("action");
+                if("titles".equals(action)){titleWork.execute(()->execute(req));return;}
                 if("downloads".equals(action)){success(id,DownloadService.snapshot());return;}
                 if("cancelDownloads".equals(action)){runOnUiThread(()->{startService(new Intent(MainActivity.this,DownloadService.class).setAction("cancel"));try{success(id,new JSONObject().put("canceled",true));}catch(JSONException ignored){}});return;}
                 if("keyboard".equals(action)){
@@ -165,6 +250,7 @@ public final class MainActivity extends Activity {
         try{
             JSONObject data;
             switch(action){
+                case "titles": data=repository.resolveTitles(req.optJSONArray("urls"));break;
                 case "page": data=repository.page(req.getString("url"));break;
                 case "search": data=repository.search(req.optString("query"));break;
                 case "toggle": data=repository.toggle(req.optString("idValue",req.optString("itemId")),req.optString("state"),req.optString("pageUrl"));break;
@@ -327,6 +413,8 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
     @Override protected void onPause(){
         foreground=false;
+        startupHandler.removeCallbacks(startupProbe);
+        startupHandler.removeCallbacks(startupTimeout);
         if(updates!=null)updates.pause();
         if(cursor!=null)cursor.pause();
         if(ui!=null){ui.onPause();CookieManager.getInstance().flush();}
@@ -335,10 +423,11 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();foreground=true;
         if(updates!=null)updates.resume();
-        if(ui!=null)ui.onResume();if(cursor!=null)cursor.resume();notifyInputMode();
+        if(ui!=null)ui.onResume();if(cursor!=null)cursor.resume();
+        if(workspaceReady)notifyInputMode();else watchWorkspaceStartup();
     }
     @Override protected void onDestroy(){
         if(updates!=null)updates.close();
-        work.shutdownNow();if(repository!=null)repository.clear();images.evictAll();releaseWebView();super.onDestroy();
+        work.shutdownNow();titleWork.shutdownNow();if(repository!=null)repository.clear();images.evictAll();releaseWebView();super.onDestroy();
     }
 }

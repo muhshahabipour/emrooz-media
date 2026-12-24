@@ -77,6 +77,16 @@ public class IntegrationTest {
         JSONObject own=signed.getJSONArray("cards").getJSONObject(0);check(own.getJSONArray("metadata").length()==2&&own.getString("summary").equals("Own story"),"Actual feed metadata and synopsis survive parser/repository boundary");
         route("/guest-fixture/",200,"<div class=content><div><p>Catalog</p></div><aside><a href='/user/login/'>ورود</a></aside></div>",null);
         check(repo.page("/guest-fixture/").getString("authState").equals("guest"),"Guest catalog response explicitly updates UI session state");
+        route("/title-list/",200,"<a href='/post/series/123/real-title/'><img src='/poster.jpg'></a>",null);
+        check(repo.page("/title-list/").getJSONArray("cards").getJSONObject(0).getBoolean("titleNeedsLookup"),"Missing title is marked for lookup");
+        java.lang.reflect.Method resolve=SiteRepository.class.getDeclaredMethod("resolveTitles",JSONArray.class);resolve.setAccessible(true);
+        route("/post/series/123/real-title/",200,"<h2><a href='/post/series/123/real-title/'>Real Title &amp; More (2026)</a></h2>",null);
+        int cookieCount=saved.size();
+        JSONObject resolved=(JSONObject)resolve.invoke(repo,new JSONArray().put(O+"/post/series/123/real-title/").put(O+"/user/logout/"));
+        check(resolved.getJSONObject("titles").getString(O+"/post/series/123/real-title/").equals("Real Title & More (2026)"),"Canonical title resolved from exact post");
+        check(saved.size()==cookieCount&&!resolved.getJSONObject("titles").has(O+"/user/logout/"),"Metadata lookup is read-only and rejects unregistered destinations");
+        route("/title-list/",200,"<a href='/post/series/123/real-title/'><img src='/poster.jpg'></a>",null);
+        check(repo.page("/title-list/").getJSONArray("cards").getJSONObject(0).getString("title").equals("Real Title & More (2026)"),"Canonical title cache reused on subsequent lists");
         System.out.println("Integration: "+checks+" checks passed");
     }
 }

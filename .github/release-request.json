@@ -1,0 +1,7 @@
+{
+  "version": "0.5.17",
+  "blob": "7cddd952928a99105683a0f783c6b3449747cbbe",
+  "sha256": "aeaf1ac9ed92225f95c745dd525da07ade5f4a61346de506355024b0d48c39f0",
+  "mode": "optional",
+  "notes": "Direct in-app update downloads with signature verification and Android installer confirmation. Film and series catalogs now remain separate from advanced search. Full title extraction and display across search, bookmarks, lists and playback. Android TV WebView startup diagnostics and episode navigation included."
+}

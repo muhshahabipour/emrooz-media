@@ -92,7 +92,7 @@ final class AccessGate {
         return AccessPolicy.matchesUpdate(apk,installedPublic,installedPublic?null:localDeviceCode());
     }
 
-    private static boolean isPublicInstall(Context context)throws IOException{
+    static boolean isPublicInstall(Context context)throws IOException{
         try(InputStream input=context.getAssets().open(AccessPolicy.PUBLIC_INSTALL)){
             return AccessPolicy.isPublicMarker(input);
         }catch(FileNotFoundException absent){return false;}

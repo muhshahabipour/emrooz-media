@@ -336,7 +336,20 @@ public final class ParserTest {
         p=parse(wrap("<div class=postMeta><div class=col-9><h3><a href='/post/film/8/eight/'>Eight</a></h3><div>Own runtime</div><div class=related><a href='/post/film/9/nine/'>Nine</a><div class=genre>Wrong comedy</div></div></div></div>"));
         card=first(p,"cards");check(!card.getJSONArray("metadata").toString().contains("Wrong comedy"),"Nested related post metadata cannot be borrowed by parent title");
     }
+    private static void completeTitles()throws Exception{
+        JSONObject page=parse(wrap("<div id=filmList><div class='ty-compact-list watchList'><a href='/post/film/111/one/'><img alt='Poster' src='/one.jpg'></a><a href='/post/film/111/one/' title='The Complete Film (2026)'>The Complete…</a></div></div>"
+            +"<article><h2><a href='/post/series/112/two/'>Law &amp; Order</a> (1990) سریال</h2><a href='/post/series/112/two/'><img alt='law order' src='/two.jpg'></a></article>"
+            +"<article><a href='/post/film/113/three/'><img alt='poster' src='/three.jpg'></a></article>"),"https://rooz.example/user/watchlist/");
+        JSONArray cards=page.getJSONArray("cards");
+        check(cards.getJSONObject(0).getString("title").equals("The Complete Film (2026)"),"Bookmark title attribute retains complete title rather than ellipsis");
+        check(cards.getJSONObject(1).getString("title").equals("Law & Order (1990) سریال"),"Heading includes text outside anchor and original capitalization");
+        check(cards.getJSONObject(2).getBoolean("titleNeedsLookup"),"Image-only slug triggers canonical lookup");
+        check(page.getJSONObject("detail").length()==0,"Catalog heading is not a detail title");
+        JSONObject detail=parse(wrap("<div class=postMeta><h2><a href='/post/series/999/related/'>Related</a></h2></div><h2><a href='/post/series/112/two/'>Law &amp; Order (1990) سریال</a></h2>"),"https://rooz.example/post/series/112/two/").getJSONObject("detail");
+        check(detail.getString("title").equals("Law & Order (1990) سریال")&&detail.getString("kind").equals("series"),"Detail heading matches current series, not another post");
+    }
     public static void main(String[] args) throws Exception {
+        completeTitles();
         JSONObject completeEpisode=parse(wrap("<script>var STREAM={\"main\":{\"1\":{\"1\":{\"played\":true},\"2\":{\"played\":false}}}};</script><div class=cseason id=cseason_1><div><div class=dlbox-color>1080p</div><div class=eDbox><a href='https://media.example/e1.mkv'>قسمت ۰۱</a></div><div class=eSbox><div onclick=\"tmpURL='https://media.example/e1.mp4';\">قسمت ۰۱</div><div onclick=\"tmpURL='https://media.example/e2.mp4';\">قسمت ۰۲</div></div></div></div>"));
         check(completeEpisode.getJSONArray("sources").length()==3,"Episode download retained beside streams");
         check(completeEpisode.getJSONArray("sources").getJSONObject(0).getString("kind").equals("download"),"eDbox identifies direct episode download");

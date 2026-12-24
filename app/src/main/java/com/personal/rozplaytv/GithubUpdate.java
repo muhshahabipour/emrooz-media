@@ -12,7 +12,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.widget.Toast;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -38,11 +37,13 @@ final class GithubUpdate {
     private final String repo;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable periodic=this::check;
-    private boolean foreground,closed,checking;
+    private boolean foreground,closed,checking,downloading;
     private long nextCheck;
-    private File verifiedApk;
-    private String verifiedVersion;
+    private GithubRelease requiredRelease;
     private AlertDialog prompt;
+    private AlertDialog optionalPrompt;
+    private GithubRelease optionalRelease;
+    private String deferredVersion;
 
     GithubUpdate(MainActivity activity){
         this.activity=activity;
@@ -55,12 +56,15 @@ final class GithubUpdate {
     void close(){
         pause();closed=true;
         if(prompt!=null)prompt.dismiss();
+        if(optionalPrompt!=null)optionalPrompt.dismiss();
     }
 
     private void check(){
         handler.removeCallbacks(periodic);
-        if(closed||!foreground||repo==null||checking)return;
-        if(verifiedApk!=null){requireInstall();return;}
+        if(closed||!foreground||repo==null)return;
+        if(requiredRelease!=null){requireInstall();return;}
+        offerInstall();
+        if(checking)return;
         long remaining=nextCheck-SystemClock.elapsedRealtime();
         if(remaining>0){handler.postDelayed(periodic,remaining);return;}
         checking=true;
@@ -87,10 +91,18 @@ final class GithubUpdate {
                 }
             }finally{request.disconnect();}
             if(release==null)return;
-            File apk=stage(release,installed);
+            if(release.required||!AccessGate.isPublicInstall(activity))stage(release,installed);
+            if(!release.required){
+                handler.post(()->{
+                    if(closed)return;
+                    optionalRelease=release;
+                    if(foreground)offerInstall();
+                });
+                return;
+            }
             handler.post(()->{
                 if(closed)return;
-                verifiedApk=apk;verifiedVersion=release.version;
+                requiredRelease=release;
                 if(foreground)requireInstall();
             });
         }catch(Exception checkFailed){
@@ -98,12 +110,15 @@ final class GithubUpdate {
         }finally{
             handler.post(()->{
                 checking=false;
-                if(!closed&&foreground&&verifiedApk==null)handler.postDelayed(periodic,PERIODIC_DELAY);
+                if(!closed&&foreground&&requiredRelease==null){
+                    handler.removeCallbacks(periodic);
+                    handler.postDelayed(periodic,PERIODIC_DELAY);
+                }
             });
         }
     }
 
-    private File stage(GithubRelease release,PackageInfo installed)throws Exception{
+    private synchronized File stage(GithubRelease release,PackageInfo installed)throws Exception{
         File directory=UpdateApkProvider.directory(activity);
         if(!directory.isDirectory()&&!directory.mkdirs()&&!directory.isDirectory())throw new IOException("Update cache unavailable");
         File apk=new File(directory,"Download-Rooz-"+release.version+".apk");
@@ -112,6 +127,7 @@ final class GithubUpdate {
         try{
             download(release,pending);
             if(!matches(pending,release,installed))throw new IOException("Incompatible APK or signature");
+            if(apk.exists()&&!apk.delete())throw new IOException("Could not replace invalid cache");
             if(!pending.renameTo(apk))throw new IOException("Could not stage APK");
             return apk;
         }finally{pending.delete();}
@@ -203,23 +219,70 @@ final class GithubUpdate {
 
     private void requireInstall(){
         if(prompt!=null||activity.isFinishing()||activity.isDestroyed())return;
+        if(optionalPrompt!=null)optionalPrompt.dismiss();
+        GithubRelease release=requiredRelease;
         AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
             .setTitle("به‌روزرسانی لازم است")
-            .setMessage("نسخهٔ "+verifiedVersion+" از GitHub دریافت و بررسی شد. برای ادامه آن را نصب کن.")
-            .setPositiveButton("نصب نسخهٔ جدید",null)
+            .setMessage("نسخهٔ "+release.version+" بررسی شد. برای ادامه، نسخهٔ جدید را نصب کن.")
+            .setPositiveButton("به‌روزرسانی",null)
             .setNegativeButton("خروج",(d,w)->activity.finish())
             .setCancelable(false).create();
         prompt=dialog;
         RoozApplication.secure(dialog.getWindow());
         dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->install(verifiedApk,dialog));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->installUpdate(release,dialog));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
     }
 
-    private void install(File apk,AlertDialog dialog){
+    private void offerInstall(){
+        GithubRelease release=optionalRelease;
+        if(release==null||release.version.equals(deferredVersion)||optionalPrompt!=null||
+                activity.isFinishing()||activity.isDestroyed())return;
+        AlertDialog dialog=RoozPalette.current(activity).dialog(activity)
+            .setTitle("نسخهٔ جدید موجود است")
+            .setMessage("نسخهٔ "+release.version+" در GitHub موجود است. می‌توانی بعداً به‌روزرسانی کنی.")
+            .setPositiveButton("به‌روزرسانی",null)
+            .setNegativeButton("بعداً",(d,w)->deferredVersion=release.version)
+            .setOnCancelListener(d->deferredVersion=release.version)
+            .create();
+        optionalPrompt=dialog;
+        dialog.setOnDismissListener(d->optionalPrompt=null);
+        RoozApplication.secure(dialog.getWindow());
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->installUpdate(release,dialog));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+    }
+
+    private void installUpdate(GithubRelease release,AlertDialog dialog){
+        if(downloading||closed)return;
+        downloading=true;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dialog.setMessage("در حال دریافت و بررسی نسخهٔ "+release.version+"…");
+        new Thread(()->{
+            File apk=null;
+            try{
+                PackageInfo installed=packages.getPackageInfo(activity.getPackageName(),APK_FLAGS);
+                apk=stage(release,installed);
+            }catch(Exception failed){Log.w("RoozUpdate","Update download or verification failed",failed);}
+            final File ready=apk;
+            handler.post(()->{
+                downloading=false;
+                if(closed||!dialog.isShowing()||activity.isFinishing()||activity.isDestroyed())return;
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                if(ready==null){
+                    dialog.setMessage("دریافت یا بررسی امنیتی نسخه موفق نبود. دوباره تلاش کن.");
+                    return;
+                }
+                dialog.setMessage("نسخهٔ "+release.version+" دریافت و امضای آن تأیید شد. نصب را در پنجرهٔ رسمی اندروید تأیید کن.");
+                if(foreground)launchInstaller(ready,dialog);
+            });
+        },"Emrooz update download").start();
+    }
+
+    private void launchInstaller(File apk,AlertDialog dialog){
         try{
             if(!packages.canRequestPackageInstalls()){
-                dialog.setMessage("اجازهٔ نصب برنامه از این منبع را فعال کن. سپس برگرد و دوباره دکمهٔ نصب را بزن.");
+                dialog.setMessage("اندروید برای نصب از این برنامه اجازه می‌خواهد. پس از تأیید مجوز، برگرد و دوباره به‌روزرسانی را بزن.");
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName())));
                 return;
             }
@@ -227,7 +290,7 @@ final class GithubUpdate {
             activity.startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE,uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         }catch(RuntimeException unavailable){
-            Toast.makeText(activity,"نصب‌کنندهٔ اندروید باز نشد.",Toast.LENGTH_LONG).show();
+            dialog.setMessage("نصب‌کنندهٔ اندروید در دسترس نیست یا نصب توسط دستگاه مجاز نیست.");
         }
     }
 }

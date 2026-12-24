@@ -10,6 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SiteRepository {
     public static final class LoginRequired extends IOException{private static final long serialVersionUID=1L;LoginRequired(){super("برای دریافت اطلاعات حساب وارد شو.");}}
     private final SiteTransport transport;
+    private final Map<String,String> titles=new ConcurrentHashMap<>();
+    private final Set<String> titleCandidates=Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());
+    private final java.util.concurrent.atomic.AtomicInteger titleEpoch=new java.util.concurrent.atomic.AtomicInteger();
     private final Map<String,JSONObject> forms=new ConcurrentHashMap<>();
     private final Map<String,Source> sources=new ConcurrentHashMap<>();
     private static final class Source {
@@ -83,7 +86,40 @@ public final class SiteRepository {
         if(fields!=null)for(int i=0;i<fields.length();i++){JSONObject f=fields.optJSONObject(i);if(f!=null&&name.equals(f.optString("name"))&&"file".equals(f.optString("type")))return true;}return false;
     }
     public String registerFile(SiteTransport.Upload upload){String ref="file:"+UUID.randomUUID();uploads.put(ref,upload);return ref;}
-    public void clear(){forms.clear();sources.clear();for(SiteTransport.Upload file:uploads.values())file.file.delete();uploads.clear();}
+    public void clear(){titleEpoch.incrementAndGet();titles.clear();titleCandidates.clear();forms.clear();sources.clear();for(SiteTransport.Upload file:uploads.values())file.file.delete();uploads.clear();}
+    JSONObject resolveTitles(JSONArray urls)throws Exception{
+        JSONObject resolved=new JSONObject();int epoch=titleEpoch.get();
+        if(urls==null)return new JSONObject().put("titles",resolved);
+        for(int i=0;i<Math.min(4,urls.length());i++){
+            String url=urls.optString(i);
+            if(epoch!=titleEpoch.get()||Thread.currentThread().isInterrupted())break;
+            if(!titleCandidates.contains(url))continue;
+            String identity=SiteTransport.postIdentity(url),title=titles.get(identity);
+            if(identity.isEmpty())continue;
+            if(title==null){
+                try{
+                    SiteTransport.Response response=transport.titlePage(url);
+                    title=SiteParser.detailTitle(response.body,response.url);
+                    if(title.isEmpty())continue;
+                    if(epoch!=titleEpoch.get())break;
+                    titles.put(identity,title);
+                }catch(Exception ignored){continue;}
+            }
+            if(epoch==titleEpoch.get())resolved.put(url,title);
+        }
+        return new JSONObject().put("titles",resolved);
+    }
+    private void prepareCardTitles(JSONArray cards)throws JSONException{
+        if(cards==null)return;
+        for(int i=0;i<cards.length();i++){
+            JSONObject card=cards.optJSONObject(i);if(card==null)continue;
+            String url=card.optString("url"),identity=SiteTransport.postIdentity(url);
+            if(identity.isEmpty())continue;
+            String known=titles.get(identity);
+            if(known!=null)card.put("title",known).put("titleNeedsLookup",false);
+            else if(card.optBoolean("titleNeedsLookup"))titleCandidates.add(url);
+        }
+    }
     private JSONObject consume(SiteTransport.Response response)throws Exception{
         ensureStatus(response);
         JSONObject data=SiteParser.parse(response.body,response.url);
@@ -95,9 +131,17 @@ public final class SiteRepository {
         }
         EpisodePlaylist episodes=new EpisodePlaylist();
         JSONObject detail=data.optJSONObject("detail");
+        if(titles.size()>2048)titles.clear();
+        if(titleCandidates.size()>4096)titleCandidates.clear();
+        if(detail!=null&&!detail.optString("title").isEmpty()){
+            String identity=SiteTransport.postIdentity(response.url);
+            if(!identity.isEmpty())titles.put(identity,detail.optString("title"));
+        }
+        prepareCardTitles(data.optJSONArray("cards"));prepareCardTitles(data.optJSONArray("featured"));
+        JSONArray sections=data.optJSONArray("sections");if(sections!=null)for(int i=0;i<sections.length();i++)prepareCardTitles(sections.getJSONObject(i).optJSONArray("cards"));
         boolean series=detail!=null&&"series".equals(detail.optString("kind"));
         JSONArray s=data.optJSONArray("sources");if(s!=null)for(int i=0;i<s.length();i++){
-            JSONObject source=s.getJSONObject(i);if(detail!=null)source.put("title",detail.optString("title"));String ref=UUID.randomUUID().toString();
+            JSONObject source=s.getJSONObject(i);if(detail!=null&&!detail.optString("title").isEmpty())source.put("title",detail.optString("title"));String ref=UUID.randomUUID().toString();
             JSONObject nativeSource=new JSONObject(source.toString());
             if(series)episodes.add(nativeSource);
             sources.put(ref,new Source(nativeSource,episodes,response.url));source.remove("url");source.put("ref",ref);

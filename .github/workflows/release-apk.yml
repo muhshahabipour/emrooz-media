@@ -1,6 +1,9 @@
 name: Publish signed Android APK
 
 "on":
+  push:
+    branches: [main]
+    paths: [.github/release-request.json]
   workflow_dispatch:
     inputs:
       version:
@@ -14,6 +17,14 @@ name: Publish signed Android APK
         required: true
       notes:
         description: Release notes
+        required: true
+      mode:
+        description: Update mode for compatible app versions
+        type: choice
+        options:
+          - optional
+          - required
+        default: optional
         required: true
 
 permissions: {}
@@ -32,17 +43,28 @@ jobs:
       APK_BLOB: ${{ inputs.blob }}
       APK_SHA256: ${{ inputs.sha256 }}
       RELEASE_NOTES: ${{ inputs.notes }}
+      UPDATE_MODE: ${{ inputs.mode }}
     steps:
       - name: Verify the signed artifact and publish it as latest
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/release-request.json?ref=$GITHUB_SHA" --jq .content | base64 -d > request.json
+            VERSION=$(jq -er .version request.json)
+            APK_BLOB=$(jq -er .blob request.json)
+            APK_SHA256=$(jq -er .sha256 request.json)
+            RELEASE_NOTES=$(jq -er .notes request.json)
+            UPDATE_MODE=$(jq -er .mode request.json)
+          fi
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$APK_BLOB" =~ ^[0-9a-f]{40}$ ]]
           [[ "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$UPDATE_MODE" == optional || "$UPDATE_MODE" == required ]]
           apk="Download-Rooz-$VERSION.apk"
           gh api "repos/$GITHUB_REPOSITORY/git/blobs/$APK_BLOB" \
             -H 'Accept: application/vnd.github.raw+json' > "$apk"
           printf '%s  %s\n' "$APK_SHA256" "$apk" | sha256sum --check
+          printf 'Update mode: %s\n\n%s\n' "$UPDATE_MODE" "$RELEASE_NOTES" > release-notes.md
           gh release create "v$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "Emrooz Media v$VERSION" --notes "$RELEASE_NOTES"
+            --target "$GITHUB_SHA" --latest --title "Emrooz Media v$VERSION" --notes-file release-notes.md

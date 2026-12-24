@@ -23,6 +23,11 @@ public final class SiteParser {
         return new Parser(html == null ? "" : html, pageUrl == null ? "" : pageUrl).parse();
     }
 
+    static String detailTitle(String html,String url)throws JSONException{
+        Parser parser=new Parser(html,url);
+        return parser.login()?"":parser.parseDetail().optString("title");
+    }
+
     private static final class Parser {
         private final Document doc;
         private final Element main;
@@ -123,14 +128,14 @@ public final class SiteParser {
             Map<String, JSONObject> found = new LinkedHashMap<String, JSONObject>();
             int catalogOrder=0;
             Map<String, Integer> titleRanks=new LinkedHashMap<String,Integer>(), imageRanks=new LinkedHashMap<String,Integer>();
-            for(Element a:main.select(".postMeta h3 a[href],a[href]:has(img)")){
+            for(Element a:main.select("h1 a[href],h2 a[href],h3 a[href],h4 a[href],.ty-compact-list a[href],.postTitle a[href],.title a[href],a[href]:has(img)")){
                 String target=url(a.attr("href"),true);
                 if(target.isEmpty()||(!isPost(target)&&!isPerson(target))||equalPage(target,page))continue;
-                if(ancestor(a,"#commentsTop,.cseason,.pagination,.navigation,.postMeta h2")!=null)continue;
+                if(ancestor(a,"#commentsTop,.cseason,.pagination,.navigation")!=null)continue;
                 Element box=cardBox(a,target),img=a.selectFirst("img");
                 if(img==null)for(Element other:box.select("a[href]:has(img)"))if(equalPage(url(other.attr("href"),true),target)){img=other.selectFirst("img");break;}
-                String title=clean(a.text());if(title.startsWith("قسمت"))title="";int rank=title.isEmpty()?0:3;
-                if(title.isEmpty()&&img!=null){title=clean(img.attr("alt"));if(!title.isEmpty())rank=2;}
+                TitleCandidate candidate=cardTitle(a,box,img,target);
+                String title=candidate.text;int rank=candidate.rank;
                 if(title.isEmpty())title=slugTitle(target);
                 String art=image(img),aspect=imageAspect(img,art);
                 int artRank=art.isEmpty()?0:aspect.equals("portrait")?3:aspect.equals("landscape")?1:2;
@@ -138,10 +143,10 @@ public final class SiteParser {
                 if(card==null){
                     String kind=isPerson(target)?"person":path(target).contains("/post/series/")?"series":path(target).contains("/post/film/")?"film":seriesKind(box);
                     card=new JSONObject().put("id",id(target)).put("kind",kind).put("title",title).put("url",target).put("image",art).put("imageAspect",aspect).put("heroImage",aspect.equals("landscape")?art:"")
-                        .put("subtitle",metadataCaption(box)).put("lists",new JSONArray()).put("catalog",false);
+                        .put("titleNeedsLookup",rank<4&&isPost(target)).put("subtitle",metadataCaption(box)).put("lists",new JSONArray()).put("catalog",false);
                     found.put(target,card);titleRanks.put(target,rank);imageRanks.put(target,artRank);
                 }else{
-                    if(rank>titleRanks.get(target)){card.put("title",title);titleRanks.put(target,rank);}
+                    if(rank>titleRanks.get(target)){card.put("title",title).put("titleNeedsLookup",rank<4&&isPost(target));titleRanks.put(target,rank);}
                     if(artRank>imageRanks.get(target)){card.put("image",art).put("imageAspect",aspect);imageRanks.put(target,artRank);}
                     if(aspect.equals("landscape")&&!art.isEmpty())card.put("heroImage",art);
                 }
@@ -176,6 +181,36 @@ public final class SiteParser {
             for(JSONObject card:found.values())cards.put(card);
             parseHome(found);
             result.put("watchlist",new JSONObject().put("available",main.selectFirst("#filmList,#seriesList,.btnFilterType")!=null));
+        }
+        private static final class TitleCandidate {
+            String text="";int rank;
+            void offer(String value,int priority){
+                value=clean(value);
+                if(value.isEmpty()||value.matches("(?i)^(?:قسمت(?:\\s+.*)?|فصل\\s+[۰-۹0-9]+|پخش آنلاین|دانلود(?: مستقیم)?|مشاهده(?: جزئیات)?|poster|cover|image|play|download|details)$"))return;
+                if(value.endsWith("…")||value.endsWith("..."))priority=Math.min(priority,1);
+                if(priority>rank){text=value;rank=priority;}
+            }
+        }
+        private TitleCandidate cardTitle(Element anchor,Element box,Element img,String target){
+            TitleCandidate title=new TitleCandidate();
+            for(Element heading:box.select("h1,h2,h3,h4,.postTitle,.title,.filmTitle,.seriesTitle")){
+                boolean matching=false,unrelated=false;
+                for(Element link:heading.select("a[href]")){
+                    String other=url(link.attr("href"),true);
+                    if(equalPage(other,target))matching=true;
+                    else if(isPost(other)||isPerson(other))unrelated=true;
+                }
+                if(!unrelated&&(matching||heading.selectFirst("a[href]")==null&&(heading.is(".postTitle,.title,.filmTitle,.seriesTitle")||box.is(".ty-compact-list,article,.postMeta"))))title.offer(heading.text(),6);
+            }
+            for(Element link:box.select("a[href]"))if(equalPage(url(link.attr("href"),true),target)){
+                title.offer(link.attr("title"),5);
+                title.offer(link.text(),4);
+                title.offer(link.attr("aria-label"),3);
+            }
+            title.offer(anchor.attr("title"),5);
+            title.offer(anchor.text(),4);
+            if(img!=null){title.offer(img.attr("title"),3);title.offer(img.attr("alt"),2);}
+            return title;
         }
         private void parseHome(Map<String,JSONObject> found)throws JSONException{
             JSONArray featured=new JSONArray(),sections=new JSONArray();Set<String> slides=new LinkedHashSet<String>();
@@ -245,10 +280,16 @@ public final class SiteParser {
         }
 
         private JSONObject parseDetail() throws JSONException {
-            Element heading = main.selectFirst(".postMeta h2");
-            boolean legacyHeading=heading!=null;
-            if(heading==null&&isPost(page))for(Element link:main.select("h2 a[href]"))
-                if(equalPage(url(link.attr("href"),true),page)){heading=ancestor(link,"h2");break;}
+            if(!isPost(page))return new JSONObject();
+            Element heading=null;
+            for(Element link:main.select("h1 a[href],h2 a[href],h3 a[href]"))
+                if(equalPage(url(link.attr("href"),true),page)){heading=ancestor(link,"h1,h2,h3");break;}
+            boolean legacyHeading=heading!=null&&ancestor(heading,".postMeta")!=null;
+            if(heading==null)for(Element candidate:main.select(".postMeta h1,.postMeta h2")){
+                boolean otherPost=false;
+                for(Element link:candidate.select("a[href]"))if(isPost(url(link.attr("href"),true))&&!equalPage(url(link.attr("href"),true),page))otherPost=true;
+                if(!otherPost){heading=candidate;legacyHeading=true;break;}
+            }
             if (heading == null) return new JSONObject();
             String title = clean(heading.text());
             Element container = heading.parent();
@@ -283,7 +324,7 @@ public final class SiteParser {
                     watch.put(state, button.hasClass("btn-warning"));
                 }
             }
-            return new JSONObject().put("id", detailId).put("kind", series ? "series" : "film")
+            return new JSONObject().put("id", detailId).put("kind", (series||path(page).contains("/post/series/")) ? "series" : "film")
                 .put("title", title).put("image", image(image))
                 .put("summary", firstText(detailScope, ".summary,.story,.postStory,.description,.postContent,.entry-content,.plot,.text-justify"))
                 .put("metadata", metadata).put("watch", watch);

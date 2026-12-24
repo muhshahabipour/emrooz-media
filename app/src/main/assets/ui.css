@@ -99,7 +99,7 @@ p{line-height:1.95;margin-bottom:18px;overflow-wrap:anywhere}
 .poster-wrap.landscape:before{padding-top:56.25%}
 .poster-open{position:absolute;left:9px;bottom:9px;display:flex;align-items:center;justify-content:center;height:32px;width:32px;border-radius:50%;background:var(--accent);color:var(--action-ink);opacity:0;transition:opacity .15s}
 .poster-card:focus .poster-open,.poster-card:hover .poster-open{opacity:1}
-.card-title{font-size:14px;line-height:1.8;font-weight:500;margin:8px 2px 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.card-title{font-size:14px;line-height:1.8;font-weight:500;margin:8px 2px 2px;display:block;white-space:normal;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .card-subtitle{font-size:11px;line-height:1.9;color:var(--muted);display:block;margin:0 2px 3px;overflow-wrap:anywhere}
 .home-shelf .card-title{text-align:center}
 .home-shelf .card-subtitle{text-align:center}
@@ -116,7 +116,7 @@ p{line-height:1.95;margin-bottom:18px;overflow-wrap:anywhere}
 .series-updates .poster-wrap:before{display:none}
 .series-updates .poster{object-fit:cover;object-position:right center}
 .series-updates .poster-wrap:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(9,12,15,.96),rgba(9,12,15,.82) 38%,rgba(9,12,15,.30) 75%,rgba(9,12,15,.10))}
-.series-updates .card-title{position:relative;z-index:1;font-size:19px;line-height:1.45;margin:0 0 5px;max-width:78%;text-align:left;text-transform:capitalize;-webkit-line-clamp:2;text-shadow:0 1px 3px #090c0f}
+.series-updates .card-title{position:relative;z-index:1;font-size:19px;line-height:1.45;margin:0 0 5px;max-width:78%;text-align:left;text-shadow:0 1px 3px #090c0f}
 .series-updates .card-subtitle{position:relative;z-index:1;font-size:12px;line-height:1.7;margin:0;max-width:88%;text-align:left;direction:rtl;color:#e2e5e6;text-shadow:0 1px 3px #090c0f}
 .series-updates .poster-open{left:auto;right:9px;z-index:1}
 
@@ -158,7 +158,7 @@ p{line-height:1.95;margin-bottom:18px;overflow-wrap:anywhere}
 .detail{display:grid;grid-template-columns:164px 1fr;gap:26px;margin:8px 0 36px;align-items:start}
 .detail-poster{width:164px;height:246px;object-fit:contain;border-radius:12px;background:#23252a}
 .detail-copy{padding-top:6px}
-.detail h1{font-size:28px;color:var(--ink)}
+.detail h1{font-size:28px;color:var(--ink);overflow-wrap:anywhere}
 .metadata{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:15px}
 .metadata span{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:5px 9px;color:#c7ccd7}
 .summary{font-size:14px;color:#c3c7d1;white-space:pre-wrap}
@@ -468,7 +468,7 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 }
 [data-theme="light"] .series-updates .card-title,
 [data-theme="light"] .series-updates .card-subtitle { color: var(--ink); text-shadow: none; max-width: 57%; }
-[data-theme="light"] .series-updates .card-title { font-size: 18px; -webkit-line-clamp: 3; }
+[data-theme="light"] .series-updates .card-title { font-size: 18px; }
 [data-theme="light"] .series-updates .card-subtitle { color: var(--muted); font-size: 15px; }
 [data-theme="light"] .latest-list { border-top: 0; gap: 12px; }
 [data-theme="light"] .latest-row {

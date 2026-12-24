@@ -9,14 +9,18 @@ final class GithubRelease {
 
     final String version;
     final String url;
+    final String pageUrl;
     final String digest;
     final long size;
+    final boolean required;
 
-    private GithubRelease(String version,String url,String digest,long size){
+    private GithubRelease(String version,String url,String pageUrl,String digest,long size,boolean required){
         this.version=version;
         this.url=url;
+        this.pageUrl=pageUrl;
         this.digest=digest;
         this.size=size;
+        this.required=required;
     }
 
     static GithubRelease newer(JSONObject release,String repository,String installedVersion){
@@ -26,8 +30,12 @@ final class GithubRelease {
                 !isVersion(version)||!isVersion(installedVersion)||compare(version,installedVersion)<=0)return null;
         JSONArray assets=release.optJSONArray("assets");
         if(assets==null)return null;
+        String header=release.optString("body").split("\\r?\\n",2)[0].trim();
+        boolean required=!"Update mode: optional".equals(header);
         String name="Download-Rooz-"+version+".apk";
-        String url="https://github.com/"+repository+"/releases/download/"+tag+"/"+name;
+        String base="https://github.com/"+repository+"/releases/";
+        String url=base+"download/"+tag+"/"+name;
+        String pageUrl=base+"tag/"+tag;
         for(int i=0;i<assets.length();i++){
             JSONObject asset=assets.optJSONObject(i);
             if(asset==null||!name.equals(asset.optString("name"))||
@@ -36,7 +44,7 @@ final class GithubRelease {
             long size=asset.optLong("size",-1);
             String digest=asset.isNull("digest")?"":asset.optString("digest");
             if(size>0&&size<=MAX_APK_BYTES&&(digest.isEmpty()||digest.matches("sha256:[0-9a-fA-F]{64}")))
-                return new GithubRelease(version,url,digest,size);
+                return new GithubRelease(version,url,pageUrl,digest,size,required);
         }
         return null;
     }

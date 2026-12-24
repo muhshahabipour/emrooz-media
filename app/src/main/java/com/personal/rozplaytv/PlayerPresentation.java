@@ -4,8 +4,10 @@ import org.json.JSONObject;
 /** Labels derived from the selected source, shared by the native player header. */
 final class PlayerPresentation {
     static String title(JSONObject source){
-        String title=source.optString("title",source.optString("label","پخش")).trim();
-        return title.replaceFirst("\\s+(?:سریال|فیلم سینمایی|فیلم)$","").trim();
+        String title=source.optString("title").trim();
+        if(title.isEmpty())title=source.optString("label","پخش").trim();
+        if(title.isEmpty())title="پخش";
+        return title.replaceFirst("(?<=\\))\\s+(?:سریال|فیلم سینمایی|فیلم)$","").trim();
     }
     static String episodeSubtitle(JSONObject source){
         String details=subtitle(source);

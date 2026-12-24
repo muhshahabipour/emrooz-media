@@ -117,6 +117,17 @@
     const choices=horizontal?aligned:(aligned.length?aligned:candidates);
     let result=null,score=Infinity;choices.forEach(item=>{const next=Math.abs(item.primary)+item.cross*.65;if(next<score){score=next;result=item.target;}});return result;
   }
+  function catalogKind(url) {
+    try {
+      const path=new URL(url,'https://app.local').pathname;
+      if(/^\/archive\/category\/new-films(?:\/|$)/i.test(path))return 'film';
+      if(/^\/archive\/series(?:\/|$)/i.test(path))return 'series';
+    }catch(_){}
+    return '';
+  }
+  function explicitSearch(url) {
+    try{return /^\/search(?:\/|$)|^\/archive\/advancedSearch(?:\/|$)/i.test(new URL(url,'https://app.local').pathname);}catch(_){return false;}
+  }
   function loadingSkeleton(url, search) {
     let path='';try{path=new URL(url,'https://app.local').pathname;}catch(_){}
     const kind=search?'list':path==='/'?'home':/^\/post\/series\//.test(path)?'series':/^\/post\/film\//.test(path)?'film':path.includes('/user/watchlist')?'watchlist':path.includes('advancedSearch')||path.startsWith('/user/')?'form':'list';
@@ -145,6 +156,7 @@
       win.RoozNative.request(message);
     });
     let authState='unknown',logoutPending=false,lastContentFocus='',lastSidebarFocus='route-home';
+    let catalogView='', searchView=false;
     let page = null, currentUrl = '/', localMenu = '', menuFocus = '', menuScroll = 0, retryAction = null, editing = null;
     const clickedSubmitters = new WeakMap();
     let loading = false, mutation = false, activeMutation = null, viewGeneration = 0, statusOwner = '';
@@ -242,29 +254,38 @@
     function mutationRetry(record) {
       return record.action === 'submit' ? () => {clearStatus();focusTo(record.focus);} : () => mutate(record.action,record.payload,record.focus);
     }
-    function entry() { return {url:currentUrl, focus:focusKey(),scroll:content.scrollTop}; }
+    function entry() { return {url:currentUrl,catalogKind:catalogView,searchView, focus:focusKey(),scroll:content.scrollTop}; }
     async function navigate(url, options) {
       options = options || {}; const valid = safePageUrl(url);
       if (!valid) { showError(new Error('نشانی این صفحه معتبر نیست.')); return; }
       authReturnTarget=null;
+      const nextCatalog=options.catalogKind!==undefined?options.catalogKind:catalogKind(valid);
+      const nextSearch=!nextCatalog&&(options.searchView!==undefined?options.searchView:options.search!=null||!!options.advancedForm||explicitSearch(valid));
       const retainedFilter=options.keepSourceFilter?Object.assign({},filter):null;
       const token = nav.begin(), previous = page ? entry() : null;
       ++viewGeneration;retireMutation();
       const reconcile=activeMutation&&activeMutation.retired&&activeMutation.url===valid?activeMutation:null;
       queuePoller.stop(); editing = null; loading = true; localMenu = ''; clearStatus();
-      content.innerHTML=loadingSkeleton(valid,options.search!=null);content.scrollTop=0;content.setAttribute('aria-busy','true');
+      content.innerHTML=loadingSkeleton(valid,!!nextCatalog||options.search!=null||!!options.advancedForm);content.scrollTop=0;content.setAttribute('aria-busy','true');
       try {
         if(reconcile){await reconcile.finished;if(!nav.current(token))return;}
-        const data = options.advancedForm ? await client.request('submit',options.advancedForm) :
+        let data = options.advancedForm ? await client.request('submit',options.advancedForm) :
           await client.request(options.search != null ? 'search' : 'page', options.search != null ? {query:options.search} : {url:valid});
         if (!nav.current(token)) return;
+        // A catalog can be served by the same endpoint as advanced search.
+        // Never allow that shared form to change the user's selected destination.
+        if(nextCatalog&&data&&list(data.forms).some(f=>f.advancedSearch)&&(explicitSearch(data.url||valid)||!list(data.cards).some(c=>c.kind===nextCatalog))){
+          const typed='/archive/advancedSearch/?type='+nextCatalog;
+          if(new URL(data.url||valid,'https://app.local').searchParams.get('type')!==nextCatalog)data=await client.request('page',{url:typed});
+          if(!nav.current(token))return;
+        }
         if (!data || typeof data !== 'object') throw new Error('پاسخ صفحه قابل نمایش نیست.');
         if (!options.replace && previous) nav.push(previous);
         if(reconcile&&activeMutation===reconcile)activeMutation=null;
-        updateSession(data.authState);currentUrl = safePageUrl(data.url) || valid; page = data; fileSelections.clear(); sourceOpen=Object.create(null);sourceSamples=Object.create(null);sourceSubtitleOpen=Object.create(null); filter = {season:'',quality:'',language:''};
+        updateSession(data.authState);currentUrl = safePageUrl(data.url) || valid; page = data; catalogView=nextCatalog;searchView=nextSearch; fileSelections.clear(); sourceOpen=Object.create(null);sourceSamples=Object.create(null);sourceSubtitleOpen=Object.create(null); filter = {season:'',quality:'',language:''};
         if(retainedFilter)filter=retainedFilter;
         else if(data.detail&&data.detail.kind==='series'&&list(data.seasons).length){const selected=list(data.seasons).find(s=>s.selected)||data.seasons[0];filter.season=str(selected.id);}
-        loading = false; mutation = false; clearStatus(); render(options.focus);
+        loading = false; mutation = false; clearStatus(); render(options.focus);resolveMissingTitles(data);
         if (options.scroll != null) content.scrollTop = options.scroll;
         if(reconcile&&reconcile.error)showError(reconcile.error,mutationRetry(reconcile));
         return token;
@@ -273,9 +294,27 @@
         loading = false; content.setAttribute('aria-busy','false');
         if(page){render(previous&&previous.focus);if(previous)content.scrollTop=previous.scroll;}
         else content.innerHTML = '<section class="empty"><span class="eyebrow">امروز مدیا</span><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
-        if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,menu:''};
+        if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,catalogKind:nextCatalog,searchView:nextSearch,menu:''};
         showError(error, () => navigate(valid, options)); icons();
         if (!page) focusTo('retry');
+      }
+    }
+    async function resolveMissingTitles(data) {
+      const cards=list(data.cards).concat(list(data.featured),...list(data.sections).map(section=>list(section.cards)));
+      const urls=Array.from(new Set(cards.filter(c=>c.titleNeedsLookup===true&&safePageUrl(c.url)).map(c=>c.url)));
+      for(let offset=0;offset<urls.length&&page===data&&!loading;offset+=4){
+        try{
+          const reply=await client.request('titles',{urls:urls.slice(offset,offset+4)});
+          if(page!==data||loading)return;
+          const titles=reply&&reply.titles||{};
+          cards.forEach(card=>{if(typeof titles[card.url]==='string'&&titles[card.url]){card.title=titles[card.url];card.titleNeedsLookup=false;}});
+          if(!localMenu)content.querySelectorAll('[data-title-url]').forEach(el=>{
+            const title=titles[el.dataset.titleUrl];if(typeof title!=='string'||!title)return;
+            el.textContent=title;
+            const tile=el.closest('.poster-card,.latest-row,.hero');
+            if(tile){const image=tile.querySelector('img');if(image)image.alt=title;const open=tile.matches('.poster-card')?tile:tile.querySelector('.latest-open');if(open)open.setAttribute('aria-label',title);}
+          });
+        }catch(_){return;}
       }
     }
     function poster(url, title, classes) {
@@ -296,7 +335,7 @@
       function tile(card,index){
         const url=safePageUrl(card.url);if(!url)return '';
         const key=(options.id?options.id+'-':'')+'card-'+card.kind+'-'+(card.id||index),wide=card.imageAspect==='landscape';
-        const open='<button type="button" class="poster-card" data-action="page" data-url="'+e(url)+'" data-focus="'+e(key)+'" aria-label="'+e(card.title)+'"><div class="poster-wrap'+(wide?' landscape'+(options.id==='updated-series'?' series-banner':''):'')+'">'+poster(card.image,card.title,'poster')+'<span class="poster-open">'+icon('arrow-up-left')+'</span></div><span class="card-title">'+e(card.title)+'</span>'+(card.subtitle?'<span class="card-subtitle">'+e(card.subtitle)+'</span>':'')+'</button>';
+        const open='<button type="button" class="poster-card" data-action="page" data-url="'+e(url)+'" data-focus="'+e(key)+'" aria-label="'+e(card.title)+'"><div class="poster-wrap'+(wide?' landscape'+(options.id==='updated-series'?' series-banner':''):'')+'">'+poster(card.image,card.title,'poster')+'<span class="poster-open">'+icon('arrow-up-left')+'</span></div><span class="card-title" dir="auto" data-title-url="'+e(url)+'">'+e(card.title)+'</span>'+(card.subtitle?'<span class="card-subtitle">'+e(card.subtitle)+'</span>':'')+'</button>';
         const actions=page.watchlist&&page.watchlist.available?'<div class="card-list-actions">'+[['watch','bookmark','لیست تماشا'],['favorite','heart','مورد علاقه'],['watched','circle-check','دیده شده']].map(([state,glyph,label])=>button(icon(glyph),'card-toggle',' data-item-id="'+e(card.id)+'" data-state="'+state+'" data-mutation data-focus="'+e(key+'-'+state)+'" aria-label="'+label+'" aria-pressed="'+list(card.lists).includes(state)+'"',list(card.lists).includes(state)?'selected':'')).join('')+'</div>':'';
         return '<article class="catalog-tile">'+open+actions+'</article>';
       }
@@ -317,7 +356,7 @@
         const open=button('','page',' data-url="'+e(url)+'" data-focus="'+e(key)+'" aria-label="'+e('نمایش '+card.title)+'"','latest-open');
         const actions=card.id?'<div class="latest-actions" aria-label="مدیریت لیست‌ها">'+[['watch','bookmark','لیست تماشا'],['favorite','heart','مورد علاقه'],['watched','circle-check','دیده‌ام']].map(([state,glyph,label])=>button(icon(glyph),'card-toggle',' data-item-id="'+e(card.id)+'" data-state="'+state+'" data-mutation data-focus="'+e(key+'-'+state)+'" aria-label="'+e(label)+'" aria-pressed="'+list(card.lists).includes(state)+'"',list(card.lists).includes(state)?'selected':'')).join('')+'</div>':'';
         const votes=list(card.votes).filter(v=>v.id===card.id&&['plike','pdislike'].includes(v.action)).map(v=>button(icon(v.action==='plike'?'thumbs-up':'thumbs-down')+'<span>'+e(v.label)+'</span>','card-vote',' data-item-id="'+e(v.id)+'" data-vote="'+e(v.action)+'" data-mutation data-focus="'+e(key+'-'+v.action)+'" aria-label="'+e((v.action==='plike'?'رأی مثبت: ':'رأی منفی: ')+v.label)+'"','post-vote')).join('');
-        return '<article class="latest-row">'+open+poster(card.image,card.title,'latest-poster')+'<div class="latest-copy"><div class="latest-heading"><h3 dir="auto">'+e(card.title)+'</h3>'+(votes?'<div class="latest-votes">'+votes+'</div>':'')+'</div>'+(card.subtitle?'<div class="latest-meta">'+e(card.subtitle)+'</div>':'')+(list(card.metadata).length?'<div class="latest-metadata">'+list(card.metadata).filter(text=>text!==card.subtitle).map(metadataRow).join('')+'</div>':'')+(card.summary?'<p class="latest-summary">'+e(card.summary)+'</p>':'')+actions+'</div></article>';
+        return '<article class="latest-row">'+open+poster(card.image,card.title,'latest-poster')+'<div class="latest-copy"><div class="latest-heading"><h3 dir="auto" data-title-url="'+e(url)+'">'+e(card.title)+'</h3>'+(votes?'<div class="latest-votes">'+votes+'</div>':'')+'</div>'+(card.subtitle?'<div class="latest-meta">'+e(card.subtitle)+'</div>':'')+(list(card.metadata).length?'<div class="latest-metadata">'+list(card.metadata).filter(text=>text!==card.subtitle).map(metadataRow).join('')+'</div>':'')+(card.summary?'<p class="latest-summary">'+e(card.summary)+'</p>':'')+actions+'</div></article>';
       }).join('')+'</div></section>';
     }
     function renderPagination(){
@@ -330,7 +369,7 @@
     }
     function renderHero(card) {
       if (!card || !safePageUrl(card.url)) return '';
-      return '<section class="hero">' + (imageUrl(card.heroImage || card.image) ? poster(card.heroImage || card.image,card.title,'hero-art') : '') + '<div class="hero-copy"><span class="eyebrow">' + e(card.kind === 'series' ? 'سریال' : card.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1 dir="auto">' + e(card.title) + '</h1>' + (card.subtitle ? '<p>' + e(card.subtitle) + '</p>' : '') + pageButton('مشاهدهٔ جزئیات',card.url,'hero-open','primary') + '</div></section>';
+      return '<section class="hero">' + (imageUrl(card.heroImage || card.image) ? poster(card.heroImage || card.image,card.title,'hero-art') : '') + '<div class="hero-copy"><span class="eyebrow">' + e(card.kind === 'series' ? 'سریال' : card.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1 dir="auto" data-title-url="' + e(card.url) + '">' + e(card.title) + '</h1>' + (card.subtitle ? '<p>' + e(card.subtitle) + '</p>' : '') + pageButton('مشاهدهٔ جزئیات',card.url,'hero-open','primary') + '</div></section>';
     }
     function renderCarousel(){
       const slides=list(page.featured).filter(c=>safePageUrl(c.url)&&imageUrl(c.heroImage||c.image));
@@ -347,7 +386,7 @@
     }
     function renderDetail(detail) {
       const labels = {watch:['bookmark','لیست تماشا'],favorite:['heart','مورد علاقه'],watched:['circle-check','دیده‌ام']};
-      return '<section class="detail">' + poster(detail.image,detail.title,'detail-poster') + '<div class="detail-copy"><span class="eyebrow">' + e(detail.kind === 'series' ? 'سریال' : detail.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1>' + e(detail.title) + '</h1>' + (list(detail.metadata).length ? '<div class="metadata">' + list(detail.metadata).map(text=>'<span>'+e(text)+'</span>').join('') + '</div>' : '') + '<p class="summary">' + e(detail.summary) + '</p>' +
+      return '<section class="detail">' + poster(detail.image,detail.title,'detail-poster') + '<div class="detail-copy"><span class="eyebrow">' + e(detail.kind === 'series' ? 'سریال' : detail.kind === 'person' ? 'سینما و هنرمندان' : 'فیلم سینمایی') + '</span><h1 dir="auto">' + e(detail.title) + '</h1>' + (list(detail.metadata).length ? '<div class="metadata">' + list(detail.metadata).map(text=>'<span>'+e(text)+'</span>').join('') + '</div>' : '') + '<p class="summary">' + e(detail.summary) + '</p>' +
         (detail.id && detail.watch ? '<div class="row watch-actions">' + Object.keys(labels).map(state => button(icon(labels[state][0]) + e(labels[state][1]),'toggle',' data-state="'+state+'" data-mutation data-focus="watch-'+state+'" aria-pressed="'+(detail.watch[state] === true)+'"', detail.watch[state] === true ? 'selected' : '')).join('') + '</div>' : '') + '</div></section>';
     }
     function sourceFilters() {
@@ -433,12 +472,15 @@
     function render(focus) {
       ++viewGeneration;queuePoller.stop(); editing=null; localMenu='';const detail=page.detail||{}, cards=list(page.cards), forms=list(page.forms), texts=list(page.text);
       const hasDetail=!!detail.title,isWatchlist=!!(page.watchlist&&page.watchlist.available),sections=list(page.sections),hasHome=list(page.featured).length>0||sections.length>0;
-      const advanced=forms.some(form=>form.advancedSearch);
-      const displayCards=isWatchlist?watchlistCards(cards,watchlistSelection.kind,watchlistSelection.state):cards;
+      const advanced=!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
+      const displayCards=isWatchlist?watchlistCards(cards,watchlistSelection.kind,watchlistSelection.state):catalogView?cards.filter(c=>c.kind===catalogView):cards;
       const latest=displayCards.filter(card=>card.catalog===true);
       let results;
-      if(advanced){
-        if(latest.length)results=renderLatest(latest,'نتایج جستجو');
+      const catalogLabel=catalogView==='film'?'فیلم‌ها':'سریال‌ها';
+      if(catalogView&&!hasDetail){
+        results=displayCards.length?(latest.length===displayCards.length?renderLatest(displayCards,catalogLabel,'main-catalog'):renderCards(displayCards,{title:catalogLabel})):'<p class="empty">عنوانی در این بخش پیدا نشد.</p>';
+      }else if(advanced){
+        if(latest.length&&latest.length===displayCards.length)results=renderLatest(latest,'نتایج جستجو');
         else if(displayCards.length)results=renderCards(displayCards,{title:'نتایج جستجو'});
         else results='<p class="empty">نتیجه‌ای پیدا نشد.</p>';
       }else if(hasHome||!hasDetail&&!isWatchlist&&latest.length){
@@ -448,7 +490,7 @@
       }
       content.innerHTML=(page.requiresLogin?'<section class="login-panel panel"><div>'+icon('user-round')+'<h2>ورود به حساب کاربری</h2><p>برای دسترسی به این بخش، وارد حساب خود شوید.</p></div>'+button('ورود به حساب','login',' data-focus="content-login"','primary')+'</section>':'')+
         list(page.messages).map(message=>'<div class="site-message '+(message.type==='error'?'error':'')+'">'+e(message.text)+'</div>').join('')+
-        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+e(page.title||'روز')+'</h1></header>')+
+        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><span class="eyebrow">امروز مدیا</span><h1>'+e(catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
         (advanced?renderForms(forms,true):'')+
         (hasDetail?'<section class="sources"><div class="section-heading"><h2>لینک‌های دانلود و پخش</h2></div>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
@@ -460,7 +502,7 @@
       content.scrollTop=0;content.setAttribute('aria-busy','false');if(mutation)setBusy(true);icons();updateNav(); focusTo(focus);
     }
     function updateNav() {
-      doc.querySelectorAll('[data-route]').forEach(el=>{const route=routes[el.dataset.route]; const same=route&&((currentUrl===route[1])||currentUrl.endsWith(route[1])&&route[1]!=='/');el.classList.toggle('selected',!!same);if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+      doc.querySelectorAll('[data-route]').forEach(el=>{const route=routes[el.dataset.route]; const same=route&&(catalogView?el.dataset.route===(catalogView==='film'?'films':'series'):(currentUrl===route[1])||currentUrl.endsWith(route[1])&&route[1]!=='/');el.classList.toggle('selected',!!same);if(same)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
     }
     function showMenu(name) {
       authReturnTarget=null;
@@ -498,7 +540,7 @@
       if(activeMutation===record)activeMutation=null;
       setBusy(false);
       if(record.error){showError(record.error,mutationRetry(record));focusTo(focus);return;}
-      updateSession(data.authState);page=data;currentUrl=safePageUrl(data.url)||currentUrl;fileSelections.clear();clearStatus();render(focus);
+      updateSession(data.authState);page=data;currentUrl=safePageUrl(data.url)||currentUrl;fileSelections.clear();clearStatus();render(focus);resolveMissingTitles(data);
     }
     async function signOut(target){
       if(logoutPending)return;logoutPending=true;target.disabled=true;
@@ -535,9 +577,9 @@
     function back() {
       if(editing){editing.removeAttribute('data-editing');editing=null;return true;}
       if(loading&&page){nav.begin();loading=false;clearStatus();render();return true;}
-      if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll});}else navigate('/',{replace:true});return true;}
+      if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll,catalogKind:catalogView,searchView});}else navigate('/',{replace:true});return true;}
       const previous=nav.back();
-      if(previous){navigate(previous.url,{replace:true,focus:previous.focus,scroll:previous.scroll});return true;}
+      if(previous){navigate(previous.url,{replace:true,focus:previous.focus,scroll:previous.scroll,catalogKind:previous.catalogKind,searchView:previous.searchView});return true;}
       return false;
     }
     async function beginLogin(target){
@@ -554,10 +596,10 @@
       authAwaiting=false;const origin=authOrigin||entry();authOrigin=null;clearStatus();
       if(!result||!result.authenticated){showStatus('ورود لغو شد.');focusTo(origin.focus);content.scrollTop=origin.scroll||0;return;}
       mutation=false;updateSession('authenticated',true);
-      const token=await navigate(origin.url,{replace:true,focus:origin.focus,scroll:origin.scroll,keepSourceFilter:true});
+      const token=await navigate(origin.url,{replace:true,focus:origin.focus,scroll:origin.scroll,keepSourceFilter:true,catalogKind:origin.catalogKind,searchView:origin.searchView});
       if(origin.menu&&token!==undefined&&nav.current(token))showMenu(origin.menu);
     }
-    win.RoozApp={inputChanged,authFinished,receive:response=>client.receive(response),back,playbackReturned:()=>{if(page&&!localMenu&&!loading&&!mutation)navigate(currentUrl,{replace:true,focus:focusKey(),scroll:content.scrollTop,keepSourceFilter:true});},authChanged:()=>{mutation=false;updateSession('unknown',true);navigate(currentUrl,{replace:true});}};
+    win.RoozApp={inputChanged,authFinished,receive:response=>client.receive(response),back,playbackReturned:()=>{if(page&&!localMenu&&!loading&&!mutation)navigate(currentUrl,{replace:true,focus:focusKey(),scroll:content.scrollTop,keepSourceFilter:true,catalogKind:catalogView,searchView});},authChanged:()=>{mutation=false;updateSession('unknown',true);navigate(currentUrl,{replace:true,catalogKind:catalogView,searchView});}};
     doc.addEventListener('click',event=>{
       const clicked=event.target.closest('button');
       if(clicked && clicked.type==='submit' && clicked.form && clicked.form.matches('form[data-form]')) {
@@ -571,7 +613,7 @@
       else if(action==='input-mode')simpleAction('inputMode',{},target,inputChanged);
       else if(action==='read-page'){editing=null;content.focus();clearStatus();}
       else if(action==='route')navigate(routes[target.dataset.route][1]);
-      else if(action==='page')navigate(target.dataset.url);
+      else if(action==='page')navigate(target.dataset.url,(target.dataset.focus||'').startsWith('pagination-')?{catalogKind:catalogView,searchView}:{});
       else if(action==='hero-step')moveHero(heroIndex+Number(target.dataset.direction),target.dataset.focus);
       else if(action==='hero-dot')moveHero(Number(target.dataset.index),target.dataset.focus);
       else if(action==='watchlist-filter'){if(['film','series'].includes(target.dataset.kind))watchlistSelection.kind=target.dataset.kind;if(['watch','favorite','watched'].includes(target.dataset.state))watchlistSelection.state=target.dataset.state;render(target.dataset.kind?'list-kind-'+target.dataset.kind:'list-state-'+target.dataset.state);}
@@ -668,6 +710,7 @@
     doc.addEventListener('focusin', event => { const target=event.target;if(target&&target.dataset&&target.dataset.focus){if(typeof target.closest==='function'&&target.closest('.sidebar'))lastSidebarFocus=target.dataset.focus;else lastContentFocus=target.dataset.focus;} if(editing&&event.target!==editing){editing.removeAttribute('data-editing');editing=null;} });
     applyTheme(Boolean(doc.documentElement&&doc.documentElement.getAttribute('data-theme')==='light'));
     updateSession('unknown',true);icons();navigate('/',{replace:true});
+    win.RoozApp.ready=true;
   }
   return {directionalTarget,watchlistLinks,watchlistCards,escapeHtml,httpsUrl,safePageUrl,imageUrl,safeSourceColor,sourceWatched,sourceAction,serializeFields,chosenSubmitter,createClient,createViewPoller,createNavigation,mount};
 });

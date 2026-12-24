@@ -57,6 +57,35 @@ public final class SiteTransport {
         }
         throw new IOException("تعداد تغییر مسیر بیش از حد است.");
     }
+    /** Metadata-only reads. Never update the session or follow a non-post redirect. */
+    Response titlePage(String value)throws IOException{
+        String url=SitePolicy.siteUrl(value),identity=postIdentity(url);
+        if(identity.isEmpty())throw new IOException("Invalid title path");
+        for(int i=0;i<3;i++){
+            HttpURLConnection c=open(url,"GET");
+            c.setConnectTimeout(5000);c.setReadTimeout(7000);
+            try{
+                int status=c.getResponseCode();
+                if(status>=300&&status<400&&c.getHeaderField("Location")!=null){
+                    String next=SitePolicy.siteUrl(URI.create(url).resolve(c.getHeaderField("Location")).toString());
+                    if(!identity.equals(postIdentity(next)))throw new IOException("Title redirect rejected");
+                    url=next;continue;
+                }
+                if(status!=200||c.getContentType()==null||!c.getContentType().toLowerCase(Locale.ROOT).contains("html"))throw new IOException("Title unavailable");
+                Response r=new Response();r.status=status;r.url=url;
+                try(InputStream in=decoded(c.getInputStream(),c)){r.body=new String(read(in,8*1024*1024),StandardCharsets.UTF_8);}
+                return r;
+            }finally{c.disconnect();}
+        }
+        throw new IOException("Title redirect limit");
+    }
+    static String postIdentity(String url){
+        try{
+            URI u=URI.create(SitePolicy.siteUrl(url));
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/post/(?:(film|series)/)?([0-9]{1,12})(?:/[^/]+)?/?$").matcher(u.getPath());
+            return u.getRawQuery()==null&&m.matches()?(m.group(1)==null?"post":m.group(1))+":"+m.group(2):"";
+        }catch(Exception e){return "";}
+    }
     public byte[] image(String value)throws IOException{
         if(!SitePolicy.isImage(value))throw new IOException("تصویر مجاز نیست.");
         String url=SitePolicy.siteUrl(value);

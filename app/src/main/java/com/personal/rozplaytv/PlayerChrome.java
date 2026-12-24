@@ -28,7 +28,7 @@ final class PlayerChrome extends LinearLayout {
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(palette.surface&0xffffff)|0xc0000000,palette.surface}));
         LinearLayout header=row();state=text("در حال اتصال…",12,palette.accent);state.setMaxLines(2);header.addView(state,new LinearLayout.LayoutParams(u(270),-2));
         LinearLayout titles=new LinearLayout(context);titles.setOrientation(VERTICAL);titles.setGravity(Gravity.RIGHT);
-        name=text("",30,palette.ink);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);titles.addView(name,new LinearLayout.LayoutParams(-1,u(41)));
+        name=text("",30,palette.ink);name.setGravity(Gravity.RIGHT);name.setIncludeFontPadding(false);name.setSingleLine(false);name.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);name.setMaxLines(3);name.setAutoSizeTextTypeUniformWithConfiguration(u(18),u(30),1,TypedValue.COMPLEX_UNIT_PX);titles.addView(name,new LinearLayout.LayoutParams(-1,-2));
         subtitle=text("",16,palette.muted);subtitle.setGravity(Gravity.RIGHT);subtitle.setIncludeFontPadding(false);subtitle.setPadding(0,u(7),0,0);subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);titles.addView(subtitle,new LinearLayout.LayoutParams(-1,u(29)));
         setSource(title,label);
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));addView(header);
