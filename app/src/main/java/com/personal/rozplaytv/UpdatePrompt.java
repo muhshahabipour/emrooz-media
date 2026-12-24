@@ -40,7 +40,7 @@ final class UpdatePrompt {
         LinearLayout header=new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo=new ImageView(activity);
-        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setImageDrawable(activity.getApplicationInfo().loadIcon(activity.getPackageManager()));
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
