@@ -671,17 +671,24 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 }
 
 /* TV home: larger art, explicit list membership and a compact icon-only rail. */
-:root{--rail-width:84px;--home-latest-poster-width:220px}
+:root{--rail-width:84px;--rail-open-width:250px;--home-latest-poster-width:220px}
 .app-shell{padding-inline-start:var(--rail-width)}
 .sidebar{
+  --ink:#f7ecd9;
+  --accent:#f5bc63;
   position:fixed;inset:0 0 0 auto;width:var(--rail-width);min-width:0;
-  padding:18px 10px 12px;border-left:1px solid var(--line);background:var(--panel);
-  box-shadow:0 0 0 rgba(0,0,0,0);gap:18px;z-index:10;
-  transition:width 180ms ease 210ms,box-shadow 180ms ease 210ms;
+  padding:18px 10px 12px;border-left:0;box-shadow:none;gap:18px;z-index:10;
+  transition:width 180ms ease 210ms;
+}
+.sidebar,[data-theme="light"] .sidebar{
+  /* Keep the scrim anchored to the icons while the overlay expands or collapses. */
+  background:linear-gradient(to left,
+    #101419 0%,rgba(16,20,25,.98) 38%,rgba(16,20,25,.9) 60%,
+    rgba(16,20,25,.5) 82%,rgba(16,20,25,0) 100%
+  ) right top / var(--rail-open-width) 100% no-repeat;
 }
 .sidebar.is-expanded{
-  width:238px;
-  box-shadow:-16px 0 36px rgba(0,0,0,.26);
+  width:var(--rail-open-width);
   transition-delay:0ms;
 }
 .sidebar .brand{flex-direction:row;justify-content:flex-start;padding:4px 8px;gap:14px}
@@ -705,8 +712,9 @@ button[data-pending=true]:after{content:"";position:absolute;inset:0;background:
 .sidebar button:focus,.sidebar button.selected:focus{
   outline:none;box-shadow:none;background:#3a2f24;
 }
-[data-theme="light"] .sidebar button:focus,[data-theme="light"] .sidebar button.selected:focus{
-  background:var(--light-active);
+[data-theme="light"] .sidebar button:focus,[data-theme="light"] .sidebar button.selected:focus,
+[data-theme="light"] .sidebar button:focus:not(.selected){
+  background:#3a2f24;
 }
 .sidebar button>span,.sidebar .brand span{
   flex:0 0 auto;white-space:nowrap;opacity:0;pointer-events:none;
