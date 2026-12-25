@@ -718,11 +718,17 @@ test('TV catalog opens a shelf collection, uses its pagination, and Back returns
   assert.match(app.nodes.content.innerHTML,/نمایش همه/);
   app.click({action:'collection',collection:'series-new',focus:'all-series-new'});
   assert.equal(app.sent[1].url,'/archive/new-series/');
-  await app.receive(1,{url:'/archive/new-series/',cards:[{kind:'series',id:'8',url:'/post/series/8/',title:'Series One'}],pagination:[{title:'2',url:'/archive/new-series/2/'}]});
+  await app.receive(1,{url:'/archive/new-series/',cards:[{kind:'series',id:'8',url:'/post/series/8/',title:'Series One',summary:'Series synopsis',metadata:['ژانر: درام'],image:'https://images.test/series.jpg'}],pagination:[{title:'2',url:'/archive/new-series/2/'}]});
   assert.match(app.nodes.content.innerHTML,/Series One/);
+  assert.match(app.nodes.content.innerHTML,/latest-row/);
+  assert.match(app.nodes.content.innerHTML,/Series synopsis/);
+  assert.match(app.nodes.content.innerHTML,/ژانر: درام/);
+  assert.doesNotMatch(app.nodes.content.innerHTML,/poster-grid|poster-card|catalog-display/);
   app.click({action:'page',url:'/archive/new-series/2/',focus:'pagination-0'});
   await app.receive(2,{url:'/archive/new-series/2/',cards:[{kind:'series',id:'9',url:'/post/series/9/',title:'Series Two'}]});
   assert.match(app.nodes.content.innerHTML,/Series Two/);
+  assert.match(app.nodes.content.innerHTML,/latest-row/);
+  assert.doesNotMatch(app.nodes.content.innerHTML,/poster-grid|poster-card/);
   assert.equal(app.win.RoozApp.back(),true);
   await Promise.resolve();await Promise.resolve();
   assert.equal(app.sent.length,3,'Back does not reload earlier collection pages');
@@ -747,7 +753,63 @@ test('directory View All shows the image paired with the right channel',async t=
   app.click({action:'collection',collection:'series-channels',focus:'all-series-channels'});
   assert.equal(app.sent[1].url,'/page/channels/');
   await app.receive(1,{url:'/page/channels/',links:[{title:'Example Channel',kind:'page',url:'/archive/channels/example/',image:'https://jack.steve-mcqueen.com/img/example.png'}]});
-  assert.match(app.nodes.content.innerHTML,/directory-grid/);
+  assert.match(app.nodes.content.innerHTML,/collection-directory/);
+  assert.match(app.nodes.content.innerHTML,/directory-row/);
+  assert.doesNotMatch(app.nodes.content.innerHTML,/poster-grid|poster-card/);
   assert.match(app.nodes.content.innerHTML,/example\.png/);
   assert.match(app.nodes.content.innerHTML,/Example Channel/);
+});
+
+
+test('film View All uses rich home rows for every title and returns from detail to the same collection',async t=>{
+  const app=mounted();t.after(()=>disposeMounted(app));
+  await app.receive(0,{title:'Home',url:'/',browseLinks:[{title:'فیلم های جدید',url:'/archive/category/new-films/'}]});
+  app.click({action:'route',route:'films'});await Promise.resolve();await Promise.resolve();
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="films-new"/);
+  app.click({action:'collection',collection:'films-new',focus:'all-films-new'});
+  assert.match(app.nodes.content.innerHTML,/sk-latest-row/);
+  const films={url:'/archive/category/new-films/',cards:[
+    {kind:'film',id:'8',url:'/post/film/8/',title:'Film One',summary:'Site <synopsis>',metadata:['کشور: ایران','کارگردان: Example'],image:'https://images.test/film.jpg'},
+    {kind:'film',id:'9',url:'/post/film/9/',title:'Film Two',catalog:true,lists:['favorite']}],
+    sections:[{id:'extra',title:'Extra',cards:[{kind:'film',id:'9',url:'/post/film/9/',title:'Film Two'}]}]};
+  await app.receive(1,films);
+  const html=app.nodes.content.innerHTML;
+  assert.equal((html.match(/class="latest-row"/g)||[]).length,2);
+  assert.match(html,/Site &lt;synopsis&gt;/);
+  assert.match(html,/کارگردان: Example/);
+  assert.match(html,/film.jpg/);
+  assert.match(html,/data-focus="latest-film-9-favorite" aria-label="مورد علاقه" aria-pressed="true"/);
+  assert.doesNotMatch(html,/poster-grid|poster-card|catalog-display/);
+  app.click({action:'page',url:'/post/film/8/',focus:'latest-film-8'});
+  await app.receive(2,{url:'/post/film/8/',detail:{kind:'film',title:'Film One'}});
+  assert.equal(app.win.RoozApp.back(),true);
+  assert.equal(app.sent[3].url,films.url);
+  await app.receive(3,films);
+  assert.match(app.nodes.content.innerHTML,/collection-media/);
+  assert.equal(app.win.RoozApp.back(),true);
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="films-new"/);
+});
+
+test('artists View All uses portrait and name rows and not film controls, including next page',async t=>{
+  const app=mounted();t.after(()=>disposeMounted(app));
+  await app.receive(0,{title:'Home',url:'/',browseLinks:[{title:'۱۰۰ بازیگر برتر مرد',url:'/archive/playlist/show/actors/'}]});
+  app.click({action:'route',route:'artists'});await Promise.resolve();await Promise.resolve();
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="artists-actors"/);
+  app.click({action:'collection',collection:'artists-actors',focus:'all-artists-actors'});
+  await app.receive(1,{url:'/archive/playlist/show/actors/',cards:[
+    {kind:'person',id:'1',title:'Actor <One>',url:'/person/1/',image:'https://images.test/actor.jpg',subtitle:'Actor'},
+    {kind:'person',id:'2',title:'Actor Two',url:'/person/2/'},
+    {kind:'film',id:'3',title:'Unrelated film',url:'/post/film/3/'}],
+    pagination:[{title:'2',url:'/archive/playlist/show/actors/2/'}]});
+  const html=app.nodes.content.innerHTML;
+  assert.match(html,/collection-people/);
+  assert.equal((html.match(/class="directory-row"/g)||[]).length,2);
+  assert.match(html,/Actor &lt;One&gt;/);assert.match(html,/actor.jpg/);
+  assert.doesNotMatch(html,/poster-grid|poster-card|card-toggle|Unrelated film/);
+  app.click({action:'page',url:'/archive/playlist/show/actors/2/',focus:'pagination-0'});
+  await app.receive(2,{url:'/archive/playlist/show/actors/2/',cards:[{kind:'person',title:'Actor Three',url:'/person/3/'}]});
+  assert.match(app.nodes.content.innerHTML,/collection-people/);
+  assert.match(app.nodes.content.innerHTML,/Actor Three/);
+  assert.equal(app.win.RoozApp.back(),true);
+  assert.match(app.nodes.content.innerHTML,/data-shelf-rail="artists-actors"/);
 });

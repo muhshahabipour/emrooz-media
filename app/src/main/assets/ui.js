@@ -201,7 +201,7 @@
   function explicitSearch(url) {
     try{return /^\/search(?:\/|$)|^\/archive\/advancedSearch(?:\/|$)/i.test(new URL(url,'https://app.local').pathname);}catch(_){return false;}
   }
-  function loadingSkeleton(url, search) {
+  function loadingSkeleton(url, search, collection) {
     let path='';try{path=new URL(url,'https://app.local').pathname;}catch(_){}
     const kind=search?'list':path==='/'?'home':/^\/post\/series\//.test(path)?'series':/^\/post\/film\//.test(path)?'film':path.includes('/user/watchlist')?'watchlist':path.includes('advancedSearch')||path.startsWith('/user/')?'form':'list';
     const block=type=>'<span class="skeleton-block sk-'+type+'"></span>';
@@ -215,7 +215,7 @@
     else if(kind==='film'||kind==='series')body='<div class="sk-detail">'+block('detail-poster')+lines()+'</div>'+(kind==='series'?'<div class="sk-filters">'+block('field')+block('field')+block('field')+'</div>':'')+sources();
     else if(kind==='watchlist')body=heading()+'<div class="sk-filters">'+block('field')+block('field')+'</div>'+posters();
     else if(kind==='form')body=heading()+'<div class="sk-form">'+Array.from({length:4},()=>block('caption')+block('field')).join('')+block('submit')+'</div>';
-    else body=heading()+posters(5);
+    else body=heading()+(collection?rows():posters(5));
     return '<section class="loading-skeleton" data-loading-view="'+kind+'" role="status" aria-label="در حال دریافت محتوا"><div aria-hidden="true">'+body+'</div></section>';
   }
   function downloadSkeleton(){return '<div class="loading-skeleton" role="status" aria-label="در حال دریافت وضعیت دریافت‌ها"><div aria-hidden="true">'+Array.from({length:3},()=>'<div class="sk-source"><span class="skeleton-block sk-title"></span><span class="skeleton-block sk-line"></span></div>').join('')+'</div></div>';}
@@ -360,7 +360,7 @@
       const reconcile=activeMutation&&activeMutation.retired&&activeMutation.url===valid?activeMutation:null;
       stopShelfPreviews();queuePoller.stop(); editing = null; loading = true; localMenu = ''; clearStatus();
       setView(isHomeUrl(valid)&&!options.search&&!nextCatalog?'home':'browse');
-      content.innerHTML=loadingSkeleton(valid,!!nextCatalog||options.search!=null||!!options.advancedForm);content.scrollTop=0;content.setAttribute('aria-busy','true');
+      content.innerHTML=loadingSkeleton(valid,!!nextCatalog||options.search!=null||!!options.advancedForm,nextCollection);content.scrollTop=0;content.setAttribute('aria-busy','true');
       try {
         if(reconcile){await reconcile.finished;if(!nav.current(token))return;}
         let data = hub ? {url:valid,tvHub:hub} : options.advancedForm ? await client.request('submit',options.advancedForm) :
@@ -403,7 +403,7 @@
         loading = false; content.setAttribute('aria-busy','false');
         if(page){render(previous&&previous.focus,previous&&previous.railScroll);if(previous)content.scrollTop=previous.scroll;}
         else content.innerHTML = '<section class="empty"><h1>محتوا دریافت نشد</h1><p>برای ادامه، دوباره تلاش کنید.</p></section>';
-        if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,catalogKind:nextCatalog,searchView:nextSearch,menu:''};
+        if(error.authRequired)authReturnTarget={url:valid,focus:options.focus||'',scroll:options.scroll||0,catalogKind:nextCatalog,searchView:nextSearch,collection:nextCollection,menu:''};
         showError(error, () => navigate(valid, options)); icons();
         if (!page) focusTo('retry');
       }
@@ -591,11 +591,15 @@
       return list(data.links).filter(item=>item&&item.kind!=='external'&&!item.danger&&
         officialBrowseUrl(item.url)&&item.title).sort((a,b)=>Number(!!b.image)-Number(!!a.image));
     }
-    function directoryCards(items){
-      return '<div class="poster-grid directory-grid">'+items.map((item,index)=>{
-        const artwork=imageUrl(item.image)?'<div class="poster-wrap">'+poster(item.image,item.title,'poster')+'</div>':icon('layout-grid');
-        return button(artwork+'<span class="card-title" dir="auto">'+e(item.title)+'</span>',
-          'page',' data-url="'+e(item.url)+'" data-focus="directory-'+index+'"','poster-card hub-card');
+    function renderCollectionDirectory(items,people=false){
+      return '<div class="collection-directory'+(people?' collection-people':'')+'">'+items.map((item,index)=>{
+        const url=safePageUrl(item.url);if(!url||!item.title)return '';
+        const artwork=imageUrl(item.image)?poster(item.image,item.title,'directory-image'):icon(people?'user-round':'layout-grid');
+        const details=people?list(item.metadata).filter(text=>text!==item.subtitle):[];
+        return button('<span class="directory-art">'+artwork+'</span><span class="directory-copy"><strong dir="auto">'+e(item.title)+'</strong>'+
+          (item.subtitle?'<span class="directory-description">'+e(item.subtitle)+'</span>':'')+
+          details.map(text=>'<span class="directory-description">'+e(text)+'</span>').join('')+'</span>'+
+          icon('chevron-left'),'page',' data-url="'+e(url)+'" data-focus="'+(people?'person-':'directory-')+index+'"','directory-row');
       }).join('')+'</div>';
     }
     function previewMarkup(shelf,data){
@@ -685,11 +689,17 @@
       const advanced=!collectionView&&!catalogView&&!isWatchlist&&(searchView||explicitSearch(currentUrl)||forms.some(form=>form.advancedSearch));
       const displayCards=isWatchlist?watchlistCards(cards,watchlistSelection.kind,watchlistSelection.state):catalogView?cards.filter(c=>c.kind===catalogView):cards;
       const latest=displayCards.filter(card=>card.catalog===true);
+      const fullCollection=collectionView&&!hasDetail;
+      const collectionCards=fullCollection?displayCards.concat(...sections.map(section=>list(section.cards)))
+        .filter((card,index,all)=>card&&safePageUrl(card.url)&&card.title&&all.findIndex(item=>item&&item.url===card.url)===index):[];
       let results;
       const catalogLabel=catalogView==='film'?'فیلم‌ها':'سریال‌ها';
       const directory=collectionView&&collectionView.type==='links'?directoryItems(page):[];
-      if(collectionView&&!hasDetail){
-        results=directory.length?directoryCards(directory):displayCards.length?renderCards(displayCards,{title:'عناوین'}):'';
+      if(fullCollection){
+        const people=collectionView.group==='artists';
+        results=directory.length?renderCollectionDirectory(directory):
+          people?renderCollectionDirectory(collectionCards.filter(card=>card.kind==='person'),true):
+          renderLatest(collectionCards.filter(card=>card.kind!=='person'),'عناوین','home-latest collection-media');
       }else if(catalogView&&!hasDetail){
         results=renderBrowse(displayCards,catalogLabel);
       }else if(advanced){
@@ -702,11 +712,11 @@
       }
       content.innerHTML=(page.requiresLogin?'<section class="login-panel panel"><div>'+icon('user-round')+'<h2>ورود به حساب کاربری</h2><p>برای دسترسی به این بخش، وارد حساب خود شوید.</p></div>'+button('ورود به حساب','login',' data-focus="content-login"','primary')+'</section>':'')+
         list(page.messages).map(message=>'<div class="site-message '+(message.type==='error'?'error':'')+'">'+e(message.text)+'</div>').join('')+
-        (hasDetail?renderDetail(detail):!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><h1>'+e(collectionView?collectionView.title:catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
+        (hasDetail?renderDetail(detail):!fullCollection&&!isWatchlist&&list(page.featured).length?'<div id="home-featured">'+renderCarousel()+'</div>':'<header class="page-heading"><h1>'+e(collectionView?collectionView.title:catalogView?catalogLabel:page.title||'روز')+'</h1></header>')+
         (advanced?renderForms(forms,true):'')+
         (hasDetail?'<section class="sources"><div class="section-heading"><h2>لینک‌های دانلود و پخش</h2></div>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
         (!hasDetail&&list(page.sources).length?'<section class="sources"><h2>نسخه‌های موجود</h2>'+sourceFilters()+'<div id="source-results">'+renderSources()+'</div></section>':'')+
-        (isWatchlist?renderWatchlistFilters():'')+(!hasDetail&&!isWatchlist?sections.slice().sort((a,b)=>(a.id==='recent-streams'?0:1)-(b.id==='recent-streams'?0:1)).map(section=>renderCards(list(section.cards),{id:section.id,title:section.title,moreUrl:section.moreUrl})).join(''):'')+results+
+        (isWatchlist?renderWatchlistFilters():'')+(!hasDetail&&!isWatchlist&&!fullCollection?sections.slice().sort((a,b)=>(a.id==='recent-streams'?0:1)-(b.id==='recent-streams'?0:1)).map(section=>renderCards(list(section.cards),{id:section.id,title:section.title,moreUrl:section.moreUrl})).join(''):'')+results+
         (texts.length?'<section class="panel official-text" tabindex="0" role="region" aria-label="متن صفحه؛ بالا و پایین برای پیمایش، راست برای فهرست" data-scroll-region data-focus="page-text">'+texts.map(text=>'<p>'+e(text)+'</p>').join('')+'</section>':'')+
         (directory.length||hasHome&&!hasDetail&&!isWatchlist?'':renderLinks(isWatchlist?watchlistLinks(page.links,watchlistSelection.kind,watchlistSelection.state):list(page.links)))+renderForms(forms)+renderComments(list(page.comments))+
         renderPagination()+
@@ -818,7 +828,7 @@
       if(editing){editing.removeAttribute('data-editing');editing=null;return true;}
       if(loading&&page){nav.begin();loading=false;clearStatus();render();return true;}
       if(returnToSettings&&(localMenu==='account'||localMenu==='downloads')){showMenu('settings',localMenu==='account'?'menu-account':'downloads');return true;}
-      if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll,catalogKind:catalogView,searchView});}else navigate('/',{replace:true});return true;}
+      if(localMenu){localMenu='';if(page){render(menuFocus);content.scrollTop=menuScroll;if(activeMutation&&activeMutation.retired)navigate(currentUrl,{replace:true,focus:menuFocus,scroll:menuScroll,catalogKind:catalogView,searchView,collection:collectionView});}else navigate('/',{replace:true});return true;}
       const previous=nav.back();
       if(previous){navigate(previous.url,{...previous,replace:true});return true;}
       return false;
@@ -837,10 +847,10 @@
       authAwaiting=false;const origin=authOrigin||entry();authOrigin=null;clearStatus();
       if(!result||!result.authenticated){showStatus('ورود لغو شد.');focusTo(origin.focus);content.scrollTop=origin.scroll||0;return;}
       mutation=false;updateSession('authenticated',true);
-      const token=await navigate(origin.url,{replace:true,focus:origin.focus,scroll:origin.scroll,keepSourceFilter:true,catalogKind:origin.catalogKind,searchView:origin.searchView});
+      const token=await navigate(origin.url,{replace:true,focus:origin.focus,scroll:origin.scroll,keepSourceFilter:true,catalogKind:origin.catalogKind,searchView:origin.searchView,collection:origin.collection});
       if(origin.menu&&token!==undefined&&nav.current(token))showMenu(origin.menu);
     }
-    win.RoozApp={inputChanged,authFinished,receive:response=>client.receive(response),back,playbackReturned:()=>{if(page&&!localMenu&&!loading&&!mutation)navigate(currentUrl,{replace:true,focus:focusKey(),scroll:content.scrollTop,keepSourceFilter:true,catalogKind:catalogView,searchView});},authChanged:()=>{mutation=false;updateSession('unknown',true);navigate(currentUrl,{replace:true,catalogKind:catalogView,searchView});}};
+    win.RoozApp={inputChanged,authFinished,receive:response=>client.receive(response),back,playbackReturned:()=>{if(page&&!localMenu&&!loading&&!mutation)navigate(currentUrl,{replace:true,focus:focusKey(),scroll:content.scrollTop,keepSourceFilter:true,catalogKind:catalogView,searchView,collection:collectionView});},authChanged:()=>{mutation=false;updateSession('unknown',true);navigate(currentUrl,{replace:true,catalogKind:catalogView,searchView,collection:collectionView});}};
     doc.addEventListener('click',event=>{
       const clicked=event.target.closest('button');
       if(clicked && clicked.type==='submit' && clicked.form && clicked.form.matches('form[data-form]')) {
@@ -983,3 +993,4 @@
   }
   return {directionalTarget,browseShelves,watchlistLinks,watchlistCards,escapeHtml,httpsUrl,safePageUrl,imageUrl,safeSourceColor,sourceWatched,sourceAction,serializeFields,chosenSubmitter,createClient,createViewPoller,createNavigation,mount};
 });
+
